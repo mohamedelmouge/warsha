@@ -101,9 +101,9 @@ def kitchen_svg(spec, title=None):
     ]
     band = 0
     if spec.unit_type == "base":
-        band = int(fs * 1.6)
+        band = int(fs * 1.7)
         out.append(f'<rect x="-6" y="0" width="{w + 12}" height="{band}" fill="#8d8377" stroke="#4a3f35" stroke-width="2"/>')
-        out.append(f'<text x="{w / 2}" y="{band * 0.72}" font-size="{int(fs * 0.75)}" text-anchor="middle" fill="#fff">سطح عمل</text>')
+        out.append(f'<text x="{w / 2}" y="{band * 0.74}" font-size="{int(fs * 0.7)}" text-anchor="middle" fill="#fff">سطح عمل</text>')
     body_y = band + 6
     body_h = h - body_y - 10
     out.append(f'<rect x="8" y="{body_y}" width="{w - 16}" height="{body_h}" fill="#f7f4ef" stroke="#4a3f35" stroke-width="2"/>')

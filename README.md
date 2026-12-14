@@ -3,6 +3,15 @@
 برنامج Django واحد (فرونت وباك إند، من غير أي framework جافاسكريبت) بيصمم القطعة،
 بيرسمها، بيحسب خاماتها وإكسسواراتها ومصنعيتها، وبيطلّع الفاتورة من نفس الأرقام.
 
+## صور
+
+| المشروع وقطعه | القطعة وحسابها |
+| --- | --- |
+| ![المشروع](docs/screenshots/project.png) | ![شباك](docs/screenshots/item-window.png) |
+| ![وحدة مطبخ](docs/screenshots/item-kitchen.png) | ![قائمة القص](docs/screenshots/cutlist.png) |
+
+![الفاتورة](docs/screenshots/invoice.png)
+
 ## التشغيل
 
 ```bash
