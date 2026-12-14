@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}{% if item %}تعديل قطعة{% else %}قطعة جديدة{% endif %}{% endblock %}
+{% block content %}
+<h1>{% if item %}تعديل: {{ item.name }}{% else %}قطعة جديدة{% endif %}</h1>
+<p class="sub">المشروع: <a href="{% url 'project_detail' project.pk %}">{{ project.title }}</a> — {{ project.customer.name }}</p>
+
+{% if templates %}
+<div class="card">
+  <h2>ابدأ من قالب</h2>
+  <p class="help">القالب بيملا المقاس والخامات، وتقدر تغيّر أي حاجة بعده.</p>
+  <div class="row">
+    {% for t in templates %}
+      <a class="btn" href="?template={{ t.pk }}">{{ t.name }} — {{ t.width_mm }}×{{ t.height_mm }}</a>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="grid grid-3">
+      <p><label>النوع</label>{{ form.kind }}{{ form.kind.errors }}</p>
+      <p><label>الوصف</label>{{ form.name }}{{ form.name.errors }}</p>
+      <p><label>القالب</label>{{ form.template }}{{ form.template.errors }}</p>
+    </div>
+    <div class="grid grid-4">
+      <p><label>العرض (مم)</label>{{ form.width_mm }}{{ form.width_mm.errors }}</p>
+      <p><label>الارتفاع (مم)</label>{{ form.height_mm }}{{ form.height_mm.errors }}</p>
+      <p><label>العمق (مم)</label>{{ form.depth_mm }}{{ form.depth_mm.errors }}</p>
+      <p><label>العدد</label>{{ form.qty }}{{ form.qty.errors }}</p>
+    </div>
+
+    <h3>الأبواب والشبابيك</h3>
+    <div class="grid grid-4">
+      <p><label>عدد الضلف</label>{{ form.leaf_count }}</p>
+      <p><label>أعمدة الزجاج</label>{{ form.panes_cols }}</p>
+      <p><label>صفوف الزجاج</label>{{ form.panes_rows }}</p>
+      <p><label>طريقة الفتح</label>{{ form.opening }}</p>
+    </div>
+
+    <h3>وحدات المطبخ</h3>
+    <div class="grid grid-4">
+      <p><label>نوع الوحدة</label>{{ form.unit_type }}</p>
+      <p><label>عدد الأبواب</label>{{ form.doors }}{{ form.doors.errors }}</p>
+      <p><label>عدد الأدراج</label>{{ form.drawers }}</p>
+      <p><label>عدد الأرفف</label>{{ form.shelves }}</p>
+    </div>
+
+    <h3>الخامات</h3>
+    <div class="grid grid-3">
+      <p><label>القطاع</label>{{ form.frame_material }}{{ form.frame_material.errors }}</p>
+      <p><label>الزجاج</label>{{ form.glass_material }}</p>
+      <p><label>اللوح</label>{{ form.panel_material }}{{ form.panel_material.errors }}</p>
+      <p><label>سطح العمل</label>{{ form.worktop_material }}</p>
+      <p><label>الظهر</label>{{ form.back_material }}</p>
+      <p><label>ملاحظات</label>{{ form.notes }}</p>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button class="btn btn-primary" type="submit">احفظ واحسب</button>
+      <a class="btn" href="{% url 'project_detail' project.pk %}">رجوع</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

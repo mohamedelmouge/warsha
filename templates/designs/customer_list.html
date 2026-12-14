@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}العملاء{% endblock %}
+{% block content %}
+<div class="spread">
+  <h1>العملاء</h1>
+  <a class="btn btn-primary" href="{% url 'customer_create' %}">عميل جديد</a>
+</div>
+<div class="card">
+  <table class="table">
+    <thead><tr><th>الاسم</th><th>الهاتف</th><th>العنوان</th><th>مشاريع</th></tr></thead>
+    <tbody>
+    {% for c in customers %}
+      <tr>
+        <td><a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a></td>
+        <td class="num">{{ c.phone|default:"—" }}</td>
+        <td>{{ c.address|default:"—" }}</td>
+        <td>{{ c.projects.count }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="sub">مفيش عملاء.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

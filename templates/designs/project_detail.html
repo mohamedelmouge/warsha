@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}{{ project.title }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>{{ project.title }}</h1>
+    <p class="sub">
+      <a href="{% url 'customer_detail' project.customer.pk %}">{{ project.customer.name }}</a>
+      {% if project.site_address %}· {{ project.site_address }}{% endif %}
+      · <span class="tag">{{ project.get_status_display }}</span>
+    </p>
+  </div>
+  <div class="row">
+    <a class="btn" href="{% url 'project_edit' project.pk %}">تعديل المشروع</a>
+    <a class="btn btn-primary" href="{% url 'item_create' project.pk %}">قطعة جديدة</a>
+    <a class="btn" href="{% url 'project_cutlist' project.pk %}">قائمة القص</a>
+    {% if project.invoices.count %}
+      <a class="btn btn-green" href="{% url 'invoice_detail' project.invoices.first.pk %}">الفاتورة {{ project.invoices.first.number }}</a>
+    {% else %}
+      <form method="post" action="{% url 'invoice_from_project' project.pk %}" style="display:inline">
+        {% csrf_token %}
+        <button class="btn btn-green" type="submit">اعمل فاتورة</button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <h2>القطع ({{ rows|length }})</h2>
+  <table class="table">
+    <thead>
+      <tr><th>القطعة</th><th>النوع</th><th>المقاس (مم)</th><th>العدد</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+      <tr>
+        <td><a href="{% url 'item_detail' row.item.pk %}">{{ row.item.name }}</a></td>
+        <td>{{ row.item.get_kind_display }}{% if row.item.unit_type %} · {{ row.item.get_unit_type_display }}{% endif %}</td>
+        <td class="num">{{ row.item.width_mm }} × {{ row.item.height_mm }}{% if row.item.depth_mm %} × {{ row.item.depth_mm }}{% endif %}</td>
+        <td class="num">{{ row.item.qty }}</td>
+        <td class="num">{{ row.item.unit_price|floatformat:2 }}</td>
+        <td class="num">{{ row.item.total|floatformat:2 }}</td>
+        <td>
+          <div class="row">
+            <a class="btn" href="{% url 'item_edit_item' row.item.pk %}">تعديل</a>
+            <form method="post" action="{% url 'item_delete' row.item.pk %}" onsubmit="return confirm('تحذف القطعة؟');">
+              {% csrf_token %}<button class="btn btn-danger" type="submit">حذف</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% if row.calc.warnings %}
+      <tr><td colspan="7" class="sub" style="color:#8c3225">
+        {% for w in row.calc.warnings %}⚠ {{ w }} {% endfor %}
+      </td></tr>
+      {% endif %}
+    {% empty %}
+      <tr><td colspan="7" class="sub">مفيش قطع. اضغط «قطعة جديدة».</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if plan_svg %}
+<div class="card">
+  <h2>تخطيط المطبخ (مسقط أفقي)</h2>
+  {{ plan_svg|safe }}
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="spread">
+    <div>
+      <h2 style="margin:0">الإجمالي</h2>
+      <p class="sub" style="margin:4px 0 0">مجموع القطع بسعر الخامات والمصنعية، قبل الضريبة.</p>
+    </div>
+    <div class="total-box" style="min-width:240px">
+      <div class="line"><span>عدد القطع</span><span class="num">{{ rows|length }}</span></div>
+      <div class="line grand"><span>الإجمالي</span><span class="num">{{ total|floatformat:2 }} {{ shop.currency }}</span></div>
+    </div>
+  </div>
+</div>
+{% endblock %}

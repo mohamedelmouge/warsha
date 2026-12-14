@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}فاتورة {{ invoice.number }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>فاتورة {{ invoice.number }}</h1>
+    <p class="sub">
+      <a href="{% url 'project_detail' invoice.project.pk %}">{{ invoice.project.title }}</a> ·
+      {{ invoice.project.customer.name }} · {{ invoice.issue_date|date:"Y-m-d" }}
+      {% if invoice.status == 'paid' %}<span class="tag tag-green">مدفوعة</span>{% endif %}
+    </p>
+  </div>
+  <div class="row">
+    <a class="btn" href="{% url 'invoice_edit' invoice.pk %}">تعديل البيانات</a>
+    <a class="btn btn-primary" href="{% url 'invoice_print' invoice.pk %}">طباعة / PDF</a>
+    {% if invoice.status != 'paid' %}
+    <form method="post" action="{% url 'invoice_mark_paid' invoice.pk %}">
+      {% csrf_token %}<button class="btn btn-green" type="submit">تسجيل كمدفوعة</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <table class="table">
+    <thead><tr><th>#</th><th>البيان</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr></thead>
+    <tbody>
+    {% for line in lines %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ line.description }}</td>
+        <td class="num">{{ line.qty|floatformat:2 }} {{ line.unit }}</td>
+        <td class="num">{{ line.unit_price|floatformat:2 }}</td>
+        <td class="num">{{ line.total|floatformat:2 }}</td>
+        <td>
+          <form method="post" action="{% url 'line_delete' line.pk %}" onsubmit="return confirm('تحذف البند؟');">
+            {% csrf_token %}<button class="btn btn-danger" type="submit">حذف</button>
+          </form>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="sub">مفيش بنود. ضيف بند من تحت.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="grid grid-2" style="margin-top:14px">
+    <div>
+      <h3>إضافة بند</h3>
+      <form method="post" action="{% url 'line_add' invoice.pk %}">
+        {% csrf_token %}
+        <p><label>البيان</label>{{ line_form.description }}</p>
+        <div class="grid grid-3">
+          <p><label>الكمية</label>{{ line_form.qty }}</p>
+          <p><label>الوحدة</label>{{ line_form.unit }}</p>
+          <p><label>سعر الوحدة</label>{{ line_form.unit_price }}</p>
+        </div>
+        <button class="btn btn-primary" type="submit">أضف</button>
+      </form>
+    </div>
+    <div class="total-box">
+      <div class="line"><span>المجموع</span><span class="num">{{ invoice.subtotal|floatformat:2 }}</span></div>
+      <div class="line"><span>خصم</span><span class="num">-{{ invoice.discount_value|floatformat:2 }}</span></div>
+      <div class="line"><span>ضريبة {{ invoice.vat_rate|floatformat:2 }}%</span><span class="num">{{ invoice.vat_value|floatformat:2 }}</span></div>
+      <div class="line grand"><span>الإجمالي</span><span class="num">{{ invoice.total|floatformat:2 }} {{ shop.currency }}</span></div>
+      <div class="words">{{ invoice.total_in_words }}</div>
+    </div>
+  </div>
+</div>
+{% endblock %}

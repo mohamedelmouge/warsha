@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}المشاريع{% endblock %}
+{% block content %}
+<div class="spread">
+  <h1>المشاريع</h1>
+  <a class="btn btn-primary" href="{% url 'project_create' %}">مشروع جديد</a>
+</div>
+<div class="card">
+  <table class="table">
+    <thead><tr><th>المشروع</th><th>العميل</th><th>الحالة</th><th>قطع</th><th>الإجمالي</th><th></th></tr></thead>
+    <tbody>
+    {% for p in projects %}
+      <tr>
+        <td><a href="{% url 'project_detail' p.pk %}">{{ p.title }}</a></td>
+        <td>{{ p.customer.name }}</td>
+        <td><span class="tag">{{ p.get_status_display }}</span></td>
+        <td>{{ p.items.count }}</td>
+        <td class="num">{{ p.subtotal|floatformat:2 }} {{ shop.currency }}</td>
+        <td><a class="btn" href="{% url 'project_cutlist' p.pk %}">قائمة القص</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="sub">مفيش مشاريع.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

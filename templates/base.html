@@ -1,0 +1,37 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}ورشة{% endblock %} — {{ shop.shop_name }}</title>
+<link rel="stylesheet" href="{% static 'css/app.css' %}">
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar">
+    <div class="brand">{{ shop.shop_name }}<small>تصميم أبواب وشبابيك ومطابخ + فاتورة</small></div>
+    <nav>
+      <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">الرئيسية</a>
+      <a href="{% url 'project_list' %}" class="{% if 'project' in request.resolver_match.url_name %}active{% endif %}">المشاريع</a>
+      <a href="{% url 'customer_list' %}" class="{% if 'customer' in request.resolver_match.url_name %}active{% endif %}">العملاء</a>
+      <a href="{% url 'invoice_list' %}">الفواتير</a>
+      <a href="{% url 'catalog_home' %}">الخامات والأسعار</a>
+      <a href="{% url 'shop_settings' %}">إعدادات الورشة</a>
+    </nav>
+    <div class="foot">
+      {% if user.is_authenticated %}
+        {{ user.username }} · <a href="{% url 'logout' %}" style="color:#c9b9a2">خروج</a>
+      {% endif %}
+    </div>
+  </aside>
+  <main class="main">
+    {% if messages %}
+      <ul class="messages">
+        {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
+      </ul>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+</body>
+</html>

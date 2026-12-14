@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}الخامات والأسعار{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>الخامات والأسعار</h1>
+    <p class="sub">كل الأسعار اللي الحساب بيستخدمها. غيّر السعر هنا وكل القطع والفواتير بتتغير معاه.</p>
+  </div>
+</div>
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">الخامات</h2><a class="btn btn-primary" href="{% url 'material_create' %}">خامة جديدة</a></div>
+  <table class="table">
+    <thead><tr><th>الاسم</th><th>النوع</th><th>الوحدة</th><th>السعر</th><th>السُمك</th><th>مقاس اللوح</th><th></th></tr></thead>
+    <tbody>
+    {% for m in materials %}
+      <tr>
+        <td>{{ m.name }}</td>
+        <td>{{ m.get_kind_display }}</td>
+        <td>{{ m.get_unit_display }}</td>
+        <td class="num">{{ m.price|floatformat:2 }}</td>
+        <td class="num">{{ m.thickness_mm }}</td>
+        <td class="num">{% if m.is_sheet %}{{ m.sheet_width_mm }}×{{ m.sheet_height_mm }}{% else %}—{% endif %}</td>
+        <td><a class="btn" href="{% url 'material_edit' m.pk %}">تعديل</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="sub">مفيش خامات. شغّل <code>python manage.py seed_demo</code>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">الإكسسوارات</h2><a class="btn btn-primary" href="{% url 'hardware_create' %}">إكسسوار جديد</a></div>
+  <table class="table">
+    <thead><tr><th>الاسم</th><th>الوظيفة</th><th>الوحدة</th><th>السعر</th><th></th></tr></thead>
+    <tbody>
+    {% for h in hardware %}
+      <tr>
+        <td>{{ h.name }}</td><td>{{ h.get_role_display }}</td><td>{{ h.get_unit_display }}</td>
+        <td class="num">{{ h.price|floatformat:2 }}</td>
+        <td><a class="btn" href="{% url 'hardware_edit' h.pk %}">تعديل</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="5" class="sub">مفيش إكسسوارات.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">قوالب المنتجات</h2><a class="btn btn-primary" href="{% url 'template_create' %}">قالب جديد</a></div>
+  <table class="table">
+    <thead><tr><th>القالب</th><th>النوع</th><th>المقاس</th><th></th></tr></thead>
+    <tbody>
+    {% for t in templates %}
+      <tr>
+        <td>{{ t.name }}</td><td>{{ t.get_kind_display }}</td>
+        <td class="num">{{ t.width_mm }}×{{ t.height_mm }}</td>
+        <td><a class="btn" href="{% url 'template_edit' t.pk %}">تعديل</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="sub">مفيش قوالب.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

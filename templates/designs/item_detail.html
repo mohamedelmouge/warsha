@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>{{ item.name }}</h1>
+    <p class="sub">
+      <a href="{% url 'project_detail' item.project.pk %}">{{ item.project.title }}</a> ·
+      {{ item.get_kind_display }} · {{ item.width_mm }}×{{ item.height_mm }}{% if item.depth_mm %}×{{ item.depth_mm }}{% endif %} مم
+      · عدد {{ item.qty }}
+    </p>
+  </div>
+  <div class="row">
+    <a class="btn" href="{% url 'item_edit_item' item.pk %}">تعديل</a>
+    <a class="btn" href="{% url 'project_detail' item.project.pk %}">رجوع للمشروع</a>
+  </div>
+</div>
+
+{% if calc.warnings %}
+<div class="card" style="border-color:#e7c3ba">
+  {% for w in calc.warnings %}<div style="color:#8c3225">⚠ {{ w }}</div>{% endfor %}
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>الرسم</h2>
+  {{ svg|safe }}
+</div>
+
+<div class="card">
+  <h2>الحساب</h2>
+  <table class="table">
+    <thead><tr><th>البند</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
+    <tbody>
+    {% for line in calc.cost_lines %}
+      <tr>
+        <td>{{ line.label }}</td>
+        <td class="num">{{ line.qty|floatformat:2 }} {{ line.unit }}</td>
+        <td class="num">{{ line.unit_price|floatformat:2 }}</td>
+        <td class="num">{{ line.total|floatformat:2 }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="total-box" style="margin-top:12px;max-width:340px">
+    <div class="line"><span>سعر الوحدة</span><span class="num">{{ calc.unit_price|floatformat:2 }} {{ shop.currency }}</span></div>
+    <div class="line"><span>العدد</span><span class="num">{{ item.qty }}</span></div>
+    <div class="line grand"><span>الإجمالي</span><span class="num">{{ item.total|floatformat:2 }} {{ shop.currency }}</span></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>القطع المطلوبة</h2>
+    {% if calc.parts %}
+    <table class="table">
+      <thead><tr><th>القطعة</th><th>المقاس (مم)</th><th>العدد</th><th>الخامة</th></tr></thead>
+      <tbody>
+      {% for p in calc.parts %}
+        <tr><td>{{ p.name }}</td><td class="num">{{ p.width_mm }} × {{ p.height_mm }}</td><td class="num">{{ p.qty }}</td><td>{{ p.material }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<p class="sub">مفيش قطع ألواح في القطعة دي.</p>{% endif %}
+  </div>
+  <div class="card">
+    <h2>الزجاج والقطاعات</h2>
+    {% if calc.glass %}
+    <table class="table">
+      <thead><tr><th>الزجاج</th><th>المقاس (مم)</th><th>العدد</th></tr></thead>
+      <tbody>
+      {% for g in calc.glass %}
+        <tr><td>{{ g.name }}</td><td class="num">{{ g.width_mm }} × {{ g.height_mm }}</td><td class="num">{{ g.qty }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if calc.linear %}
+    <table class="table" style="margin-top:10px">
+      <thead><tr><th>القطاع</th><th>الطول (مم)</th><th>العدد</th></tr></thead>
+      <tbody>
+      {% for l in calc.linear %}
+        <tr><td>{{ l.name }}</td><td class="num">{{ l.length_mm }}</td><td class="num">{{ l.qty }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    {% if not calc.glass and not calc.linear %}<p class="sub">—</p>{% endif %}
+  </div>
+</div>
+
+{% if calc.hardware %}
+<div class="card">
+  <h2>الإكسسوارات</h2>
+  <table class="table">
+    <thead><tr><th>الإكسسوار</th><th>الكمية</th><th>السعر</th></tr></thead>
+    <tbody>
+    {% for h in calc.hardware %}
+      <tr><td>{{ h.label }}</td><td class="num">{{ h.qty|floatformat:2 }} {{ h.unit }}</td><td class="num">{{ h.total|floatformat:2 }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+{% endblock %}

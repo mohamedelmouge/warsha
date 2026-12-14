@@ -1,0 +1,89 @@
+{% load static %}<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>فاتورة {{ invoice.number }}</title>
+<style>
+  @page { size: A4; margin: 14mm; }
+  body { font-family: "Segoe UI", Tahoma, sans-serif; color: #1f1a15; margin: 0; direction: rtl; }
+  .sheet { max-width: 780px; margin: 0 auto; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 3px solid #8a5a2b; padding-bottom: 12px; }
+  .shop { font-size: 22px; font-weight: 700; color: #6d4620; }
+  .muted { color: #6b6156; font-size: 13px; }
+  .doc { text-align: left; }
+  .doc b { font-size: 18px; }
+  table { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 13px; }
+  th, td { border-bottom: 1px solid #ddd3c4; padding: 8px 6px; text-align: right; }
+  th { background: #f7f1e6; }
+  .totals { margin-top: 16px; margin-right: auto; width: 300px; }
+  .totals .line { display: flex; justify-content: space-between; padding: 4px 0; }
+  .totals .grand { border-top: 2px solid #8a5a2b; margin-top: 6px; padding-top: 8px; font-size: 17px; font-weight: 700; color: #6d4620; }
+  .words { margin-top: 10px; font-size: 13px; background: #f7f1e6; padding: 8px 10px; border-radius: 6px; }
+  .foot { margin-top: 28px; display: flex; justify-content: space-between; font-size: 12px; color: #6b6156; }
+  .sign { margin-top: 40px; border-top: 1px dashed #999; width: 220px; text-align: center; padding-top: 6px; font-size: 12px; }
+  .noprint { text-align: center; margin: 16px 0; }
+  @media print { .noprint { display: none; } }
+</style>
+</head>
+<body>
+<div class="noprint">
+  <button onclick="window.print()" style="padding:10px 18px;border-radius:8px;border:1px solid #8a5a2b;background:#8a5a2b;color:#fff;font-family:inherit;font-size:15px;cursor:pointer">
+    اطبع أو احفظ PDF
+  </button>
+  <div class="muted" style="margin-top:6px">في نافذة الطباعة اختار «حفظ كـ PDF».</div>
+</div>
+<div class="sheet">
+  <div class="head">
+    <div>
+      <div class="shop">{{ shop.shop_name }}</div>
+      <div class="muted">{{ shop.address }}</div>
+      <div class="muted">{{ shop.phone }}</div>
+    </div>
+    <div class="doc">
+      <b>فاتورة</b>
+      <div class="muted">رقم: {{ invoice.number }}</div>
+      <div class="muted">تاريخ: {{ invoice.issue_date|date:"Y-m-d" }}</div>
+      {% if invoice.due_date %}<div class="muted">استحقاق: {{ invoice.due_date|date:"Y-m-d" }}</div>{% endif %}
+    </div>
+  </div>
+
+  <div style="margin-top:14px">
+    <div class="muted">العميل</div>
+    <div style="font-size:16px;font-weight:700">{{ invoice.project.customer.name }}</div>
+    <div class="muted">{{ invoice.project.customer.phone }}{% if invoice.project.site_address %} · {{ invoice.project.site_address }}{% endif %}</div>
+    <div class="muted">المشروع: {{ invoice.project.title }}</div>
+  </div>
+
+  <table>
+    <thead><tr><th style="width:32px">#</th><th>البيان</th><th style="width:80px">الكمية</th><th style="width:100px">السعر</th><th style="width:110px">الإجمالي</th></tr></thead>
+    <tbody>
+    {% for line in lines %}
+      <tr>
+        <td>{{ forloop.counter }}</td>
+        <td>{{ line.description }}</td>
+        <td>{{ line.qty|floatformat:0 }} {{ line.unit }}</td>
+        <td>{{ line.unit_price|floatformat:2 }}</td>
+        <td>{{ line.total|floatformat:2 }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="totals">
+    <div class="line"><span>المجموع</span><span>{{ invoice.subtotal|floatformat:2 }}</span></div>
+    <div class="line"><span>خصم</span><span>-{{ invoice.discount_value|floatformat:2 }}</span></div>
+    <div class="line"><span>ضريبة ({{ invoice.vat_rate|floatformat:2 }}%)</span><span>{{ invoice.vat_value|floatformat:2 }}</span></div>
+    <div class="line grand"><span>الإجمالي</span><span>{{ invoice.total|floatformat:2 }} {{ shop.currency }}</span></div>
+  </div>
+
+  <div class="words">{{ invoice.total_in_words }}</div>
+
+  {% if invoice.notes %}<div class="muted" style="margin-top:12px">ملاحظات: {{ invoice.notes }}</div>{% endif %}
+
+  <div class="foot">
+    <div class="sign">توقيع المستلم</div>
+    <div class="sign">عن {{ shop.shop_name }}</div>
+  </div>
+</div>
+</body>
+</html>

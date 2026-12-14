@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}قائمة القص — {{ project.title }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>قائمة القص</h1>
+    <p class="sub"><a href="{% url 'project_detail' project.pk %}">{{ project.title }}</a> — توزيع القطع على الألواح بحساب سُمك القص (kerf) والهالك.</p>
+  </div>
+</div>
+
+{% for g in groups %}
+<div class="card">
+  <div class="spread">
+    <h2 style="margin:0">{{ g.material }} — {{ g.thickness }} مم</h2>
+    <div class="row">
+      <span class="tag">{{ g.sheet_size }}</span>
+      <span class="tag">ألواح: {{ g.summary.sheets }}</span>
+      <span class="tag">مستخدم: {{ g.summary.used_m2 }} م²</span>
+      <span class="tag">مشترى: {{ g.summary.bought_m2 }} م²</span>
+      <span class="tag {% if g.summary.waste_percent > 25 %}tag-red{% else %}tag-green{% endif %}">هالك {{ g.summary.waste_percent }}%</span>
+    </div>
+  </div>
+  {% if g.summary.too_big %}
+    <p style="color:#8c3225">⚠ قطع أكبر من اللوح:
+      {% for p in g.summary.too_big %}{{ p.name }} ({{ p.width_mm }}×{{ p.height_mm }}){% if not forloop.last %}، {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+  {% for svg in g.sheet_svgs %}
+    <div style="margin:10px 0">{{ svg|safe }}</div>
+  {% endfor %}
+  <h3>القطع</h3>
+  <table class="table">
+    <thead><tr><th>القطعة</th><th>العرض</th><th>الطول</th><th>العدد</th></tr></thead>
+    <tbody>
+    {% for p in g.pieces %}
+      <tr><td>{{ p.name }}</td><td class="num">{{ p.width_mm }}</td><td class="num">{{ p.height_mm }}</td><td class="num">{{ p.qty }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% empty %}
+<div class="card"><p class="sub">مفيش قطع ألواح في المشروع ده (أبواب وشبابيك من قطاعات وزجاج بس).</p></div>
+{% endfor %}
+{% endblock %}

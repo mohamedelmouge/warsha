@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}الرئيسية{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>الرئيسية</h1>
+    <p class="sub">كل مشروع فيه قطعه، وكل قطعة ليها رسم وحساب وسعر، والفاتورة بتتولد من نفس الأرقام.</p>
+  </div>
+  <div class="row">
+    <a class="btn btn-primary" href="{% url 'project_create' %}">مشروع جديد</a>
+    <a class="btn" href="{% url 'customer_create' %}">عميل جديد</a>
+  </div>
+</div>
+
+<div class="grid grid-4">
+  <div class="stat"><b>{{ projects_count }}</b><span>مشروع</span></div>
+  <div class="stat"><b>{{ customers_count }}</b><span>عميل</span></div>
+  <div class="stat"><b>{{ items_count }}</b><span>قطعة مصممة</span></div>
+  <div class="stat"><b>{{ total_quoted|floatformat:0 }}</b><span>إجمالي عروض الأسعار ({{ shop.currency }})</span></div>
+</div>
+
+<div class="card">
+  <h2>آخر المشاريع</h2>
+  {% if projects %}
+  <table class="table">
+    <thead><tr><th>المشروع</th><th>العميل</th><th>الحالة</th><th>الإجمالي</th><th></th></tr></thead>
+    <tbody>
+    {% for p in projects %}
+      <tr>
+        <td><a href="{% url 'project_detail' p.pk %}">{{ p.title }}</a></td>
+        <td>{{ p.customer.name }}</td>
+        <td><span class="tag">{{ p.get_status_display }}</span></td>
+        <td class="num">{{ p.subtotal|floatformat:2 }} {{ shop.currency }}</td>
+        <td><a class="btn" href="{% url 'project_cutlist' p.pk %}">قائمة القص</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="sub">مفيش مشاريع لسه. ابدأ بمشروع جديد.</p>
+  {% endif %}
+</div>
+{% endblock %}

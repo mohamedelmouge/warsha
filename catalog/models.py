@@ -1,0 +1,153 @@
+from decimal import Decimal
+
+from django.db import models
+
+
+class Material(models.Model):
+    """خامة بسعرها: لوح خشب، زجاج، قطاع ألوميتال، سطح عمل..."""
+
+    KIND_PANEL = "panel"
+    KIND_GLASS = "glass"
+    KIND_FRAME = "frame"
+    KIND_WORKTOP = "worktop"
+    KIND_BACK = "back"
+    KIND_CHOICES = [
+        (KIND_PANEL, "لوح (خشب/MDF)"),
+        (KIND_GLASS, "زجاج"),
+        (KIND_FRAME, "قطاع / بروفيل"),
+        (KIND_WORKTOP, "سطح عمل (رخام/جرانيت)"),
+        (KIND_BACK, "ظهر وخلفيات"),
+    ]
+
+    UNIT_M2 = "m2"
+    UNIT_M = "m"
+    UNIT_PCS = "pcs"
+    UNIT_CHOICES = [(UNIT_M2, "م²"), (UNIT_M, "م.ط"), (UNIT_PCS, "قطعة")]
+
+    name = models.CharField("الاسم", max_length=120)
+    kind = models.CharField("النوع", max_length=20, choices=KIND_CHOICES)
+    unit = models.CharField("وحدة القياس", max_length=10, choices=UNIT_CHOICES, default=UNIT_M2)
+    price = models.DecimalField("سعر الوحدة", max_digits=10, decimal_places=2, default=Decimal("0"))
+    thickness_mm = models.PositiveIntegerField("السُمك (مم)", default=18)
+    profile_width_mm = models.PositiveIntegerField("عرض القطاع (مم)", default=60, help_text="يُستخدم للقطاعات: عرض الإطار المرئي")
+    sheet_width_mm = models.PositiveIntegerField("عرض اللوح (مم)", default=2440)
+    sheet_height_mm = models.PositiveIntegerField("طول اللوح (مم)", default=1220)
+    color = models.CharField("اللون", max_length=40, blank=True)
+    is_active = models.BooleanField("متاح", default=True)
+
+    class Meta:
+        ordering = ["kind", "name"]
+        verbose_name = "خامة"
+        verbose_name_plural = "الخامات"
+
+    def __str__(self):
+        return f"{self.name} ({self.get_unit_display()})"
+
+    @property
+    def is_sheet(self):
+        return self.kind in (self.KIND_PANEL, self.KIND_BACK)
+
+
+class Hardware(models.Model):
+    """قطعة تُشترى بالعدد أو بالمتر: مفصلة، كالون، مجرى درج..."""
+
+    ROLE_HINGE = "hinge"
+    ROLE_HANDLE = "handle"
+    ROLE_LOCK = "lock"
+    ROLE_ROLLER = "roller"
+    ROLE_GASKET = "gasket"
+    ROLE_LEG = "leg"
+    ROLE_SLIDE = "slide"
+    ROLE_PIN = "pin"
+    ROLE_CHOICES = [
+        (ROLE_HINGE, "مفصلة"),
+        (ROLE_HANDLE, "مقبض / أكرة"),
+        (ROLE_LOCK, "كالون / قفل"),
+        (ROLE_ROLLER, "بكرة / عجل سحاب"),
+        (ROLE_GASKET, "جوان / سيلكون"),
+        (ROLE_LEG, "رجل وحدة"),
+        (ROLE_SLIDE, "مجرى درج"),
+        (ROLE_PIN, "مسند رف"),
+    ]
+
+    name = models.CharField("الاسم", max_length=120)
+    role = models.CharField("الوظيفة", max_length=20, choices=ROLE_CHOICES)
+    unit = models.CharField("الوحدة", max_length=10, choices=Material.UNIT_CHOICES, default=Material.UNIT_PCS)
+    price = models.DecimalField("سعر الوحدة", max_digits=10, decimal_places=2, default=Decimal("0"))
+    is_active = models.BooleanField("متاح", default=True)
+
+    class Meta:
+        ordering = ["role", "name"]
+        verbose_name = "قطعة إكسسوار"
+        verbose_name_plural = "الإكسسوارات"
+
+    def __str__(self):
+        return self.name
+
+
+class ProductTemplate(models.Model):
+    """قالب جاهز (فكرة مأخوذة من مكتبات القوالب في البرامج المفتوحة): تفتح القالب وتغيّر المقاس."""
+
+    KIND_DOOR = "door"
+    KIND_WINDOW = "window"
+    KIND_KITCHEN = "kitchen_unit"
+    KIND_CHOICES = [
+        (KIND_DOOR, "باب"),
+        (KIND_WINDOW, "شباك"),
+        (KIND_KITCHEN, "وحدة مطبخ"),
+    ]
+
+    name = models.CharField("اسم القالب", max_length=120)
+    kind = models.CharField("النوع", max_length=20, choices=KIND_CHOICES)
+    width_mm = models.PositiveIntegerField("العرض (مم)")
+    height_mm = models.PositiveIntegerField("الارتفاع (مم)")
+    depth_mm = models.PositiveIntegerField("العمق (مم)", default=0)
+    leaf_count = models.PositiveSmallIntegerField("عدد الضلف", default=1)
+    panes_rows = models.PositiveSmallIntegerField("صفوف الزجاج", default=1)
+    panes_cols = models.PositiveSmallIntegerField("أعمدة الزجاج", default=1)
+    opening = models.CharField("طريقة الفتح", max_length=20, default="fixed")
+    unit_type = models.CharField("نوع الوحدة", max_length=20, blank=True)
+    doors = models.PositiveSmallIntegerField("عدد الأبواب", default=0)
+    drawers = models.PositiveSmallIntegerField("عدد الأدراج", default=0)
+    shelves = models.PositiveSmallIntegerField("عدد الأرفف", default=1)
+    frame_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="القطاع")
+    glass_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الزجاج")
+    panel_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="اللوح")
+    worktop_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="سطح العمل")
+    is_active = models.BooleanField("متاح", default=True)
+
+    class Meta:
+        ordering = ["kind", "name"]
+        verbose_name = "قالب منتج"
+        verbose_name_plural = "قوالب المنتجات"
+
+    def __str__(self):
+        return f"{self.name} — {self.width_mm}×{self.height_mm}"
+
+
+class ShopSettings(models.Model):
+    """إعدادات الورشة: تظهر على الفاتورة وتُستخدم في الحساب."""
+
+    shop_name = models.CharField("اسم الورشة", max_length=120, default="ورشة النجارة")
+    phone = models.CharField("الهاتف", max_length=40, blank=True)
+    address = models.CharField("العنوان", max_length=200, blank=True)
+    currency = models.CharField("العملة", max_length=20, default="جنيه")
+    vat_rate = models.DecimalField("نسبة الضريبة %", max_digits=5, decimal_places=2, default=Decimal("14"))
+    labor_rate_m2 = models.DecimalField("مصنعية المتر المربع", max_digits=10, decimal_places=2, default=Decimal("150"))
+    waste_percent = models.DecimalField("نسبة الهالك المحسوبة %", max_digits=5, decimal_places=2, default=Decimal("8"))
+
+    class Meta:
+        verbose_name = "إعدادات الورشة"
+        verbose_name_plural = "إعدادات الورشة"
+
+    def __str__(self):
+        return self.shop_name
+
+    def save(self, *args, **kwargs):
+        self.pk = 1
+        super().save(*args, **kwargs)
+
+    @classmethod
+    def get(cls):
+        obj, _ = cls.objects.get_or_create(pk=1)
+        return obj

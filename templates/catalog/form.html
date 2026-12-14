@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card">
+  <form method="post">
+    {% csrf_token %}
+    {{ form.non_field_errors }}
+    <div class="grid grid-2">
+      {% for field in form %}
+        <p>
+          <label>{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<span class="help">{{ field.help_text }}</span>{% endif %}
+          {{ field.errors }}
+        </p>
+      {% endfor %}
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn btn-primary" type="submit">حفظ</button>
+      <a class="btn" href="javascript:history.back()">رجوع</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
