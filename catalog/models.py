@@ -125,6 +125,35 @@ class ProductTemplate(models.Model):
         return f"{self.name} — {self.width_mm}×{self.height_mm}"
 
 
+class Offcut(models.Model):
+    """بقية لوح قابلة للاستخدام: الخامة والمقاس، والقص بيستخدمها قبل الألواح الجديدة."""
+
+    material = models.ForeignKey(Material, on_delete=models.CASCADE, related_name="offcuts", verbose_name="الخامة")
+    width_mm = models.PositiveIntegerField("العرض (مم)")
+    height_mm = models.PositiveIntegerField("الطول (مم)")
+    qty = models.PositiveSmallIntegerField("العدد", default=1)
+    note = models.CharField("ملاحظة", max_length=120, blank=True)
+    is_active = models.BooleanField("متاحة", default=True)
+    created_at = models.DateTimeField("تاريخ الإضافة", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "بقية لوح"
+        verbose_name_plural = "بواقي الألواح"
+
+    def __str__(self):
+        return f"{self.material.name} {self.width_mm}×{self.height_mm}"
+
+    @property
+    def piece_area_m2(self):
+        return Decimal(self.width_mm) * Decimal(self.height_mm) / Decimal(1_000_000)
+
+    @property
+    def area_m2(self):
+        """مساحة البواقي كلها (المقاس × العدد)."""
+        return self.piece_area_m2 * max(1, self.qty)
+
+
 class ShopSettings(models.Model):
     """إعدادات الورشة: تظهر على الفاتورة وتُستخدم في الحساب."""
 

@@ -5,7 +5,9 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
+from designs.calc import calculate, spec_from_item
 from designs.models import Project
+from designs.plan import plan_project
 
 from .forms import InvoiceForm, InvoiceLineForm
 from .models import Invoice, InvoiceLine
@@ -31,15 +33,17 @@ def invoice_from_project(request, project_pk):
         status=Invoice.STATUS_DRAFT,
         vat_rate=_vat_rate(),
     )
+    plan = plan_project(project)
     position = 0
     for item in project.items.all():
         position += 1
+        price = calculate(spec_from_item(item, plan)).unit_price
         InvoiceLine.objects.create(
             invoice=invoice,
             description=f"{item.name} — {item.width_mm}×{item.height_mm} مم",
             qty=item.qty,
             unit="قطعة",
-            unit_price=item.unit_price,
+            unit_price=price,
             position=position,
         )
     project.status = Project.STATUS_INVOICED

@@ -38,8 +38,8 @@
         <td>{{ row.item.get_kind_display }}{% if row.item.unit_type %} · {{ row.item.get_unit_type_display }}{% endif %}</td>
         <td class="num">{{ row.item.width_mm }} × {{ row.item.height_mm }}{% if row.item.depth_mm %} × {{ row.item.depth_mm }}{% endif %}</td>
         <td class="num">{{ row.item.qty }}</td>
-        <td class="num">{{ row.item.unit_price|floatformat:2 }}</td>
-        <td class="num">{{ row.item.total|floatformat:2 }}</td>
+        <td class="num">{{ row.price|floatformat:2 }}</td>
+        <td class="num">{{ row.total|floatformat:2 }}</td>
         <td>
           <div class="row">
             <a class="btn" href="{% url 'item_edit_item' row.item.pk %}">تعديل</a>
@@ -72,10 +72,12 @@
   <div class="spread">
     <div>
       <h2 style="margin:0">الإجمالي</h2>
-      <p class="sub" style="margin:4px 0 0">مجموع القطع بسعر الخامات والمصنعية، قبل الضريبة.</p>
+      <p class="sub" style="margin:4px 0 0">مجموع القطع بسعر الخامات والمصنعية، والهالك الحقيقي من خطة القص، قبل الضريبة.</p>
     </div>
     <div class="total-box" style="min-width:240px">
       <div class="line"><span>عدد القطع</span><span class="num">{{ rows|length }}</span></div>
+      <div class="line"><span>ألواح جديدة</span><span class="num">{{ plan.sheets }}</span></div>
+      <div class="line"><span>بارات قطاع 6 م</span><span class="num">{{ plan.bars }}</span></div>
       <div class="line grand"><span>الإجمالي</span><span class="num">{{ total|floatformat:2 }} {{ shop.currency }}</span></div>
     </div>
   </div>

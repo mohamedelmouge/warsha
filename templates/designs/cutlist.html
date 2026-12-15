@@ -4,41 +4,140 @@
 <div class="spread">
   <div>
     <h1>قائمة القص</h1>
-    <p class="sub"><a href="{% url 'project_detail' project.pk %}">{{ project.title }}</a> — توزيع القطع على الألواح بحساب سُمك القص (kerf) والهالك.</p>
+    <p class="sub"><a href="{% url 'project_detail' project.pk %}">{{ project.title }}</a> — الألواح بترتيب على 2440×1220 بسُمك قص، والقطاع على بارات 6 متر، والبواقي اللي تستاهل بتتحفظ.</p>
   </div>
 </div>
 
-{% for g in groups %}
+<div class="card">
+  <div class="grid grid-4">
+    <div class="stat"><b>{{ plan.sheets }}</b><span>لوح جديد</span></div>
+    <div class="stat"><b>{{ plan.bars }}</b><span>بار قطاع 6 م</span></div>
+    <div class="stat"><b>{{ plan.panel_used_m2 }}</b><span>م² مستخدمة من {{ plan.panel_bought_m2 }} م²</span></div>
+    <div class="stat"><b>{{ plan.bar_used_m }}</b><span>م.ط مستخدمة من {{ plan.bar_bought_m }}</span></div>
+  </div>
+  <p class="help" style="margin-top:10px">
+    الهالك الحقيقي من القص هو اللي بيدخل في سعر كل قطعة، مش نسبة ثابتة.
+    {% if plan.offcuts_used %}واتستخدم {{ plan.offcuts_used|length }} بقية من المخزون قبل الألواح الجديدة.{% endif %}
+  </p>
+</div>
+
+{% for g in panel_groups %}
 <div class="card">
   <div class="spread">
-    <h2 style="margin:0">{{ g.material }} — {{ g.thickness }} مم</h2>
+    <h2 style="margin:0">{{ g.material.name }} — {{ g.thickness }} مم</h2>
     <div class="row">
       <span class="tag">{{ g.sheet_size }}</span>
-      <span class="tag">ألواح: {{ g.summary.sheets }}</span>
-      <span class="tag">مستخدم: {{ g.summary.used_m2 }} م²</span>
-      <span class="tag">مشترى: {{ g.summary.bought_m2 }} م²</span>
-      <span class="tag {% if g.summary.waste_percent > 25 %}tag-red{% else %}tag-green{% endif %}">هالك {{ g.summary.waste_percent }}%</span>
+      <span class="tag">ألواح جديدة: {{ g.sheets|length }}</span>
+      <span class="tag">مستخدم: {{ g.used_m2 }} م²</span>
+      <span class="tag">مشترى: {{ g.bought_m2 }} م²</span>
+      <span class="tag {% if g.waste_percent > 25 %}tag-red{% else %}tag-green{% endif %}">هالك {{ g.waste_percent }}%</span>
     </div>
   </div>
-  {% if g.summary.too_big %}
-    <p style="color:#8c3225">⚠ قطع أكبر من اللوح:
-      {% for p in g.summary.too_big %}{{ p.name }} ({{ p.width_mm }}×{{ p.height_mm }}){% if not forloop.last %}، {% endif %}{% endfor %}
+
+  {% if g.offcut_uses %}
+    <p style="color:#235a4a">✔ استُخدم من بواقي المخزون:
+      {% for u in g.offcut_uses %}{{ u.width_mm }}×{{ u.height_mm }} ({{ u.placements|length }} قطعة){% if not forloop.last %}، {% endif %}{% endfor %}
+      — وفّر {{ g.offcut_m2 }} م² من الشراء.
     </p>
   {% endif %}
+
+  {% if g.too_big %}
+    <p style="color:#8c3225">⚠ قطع أكبر من اللوح:
+      {% for p in g.too_big %}{{ p.name }} ({{ p.width_mm }}×{{ p.height_mm }}){% if not forloop.last %}، {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+
   {% for svg in g.sheet_svgs %}
     <div style="margin:10px 0">{{ svg|safe }}</div>
   {% endfor %}
+
   <h3>القطع</h3>
   <table class="table">
-    <thead><tr><th>القطعة</th><th>العرض</th><th>الطول</th><th>العدد</th></tr></thead>
+    <thead><tr><th>القطعة</th><th>العرض</th><th>الطول</th><th>العدد</th><th>العرق</th></tr></thead>
     <tbody>
     {% for p in g.pieces %}
-      <tr><td>{{ p.name }}</td><td class="num">{{ p.width_mm }}</td><td class="num">{{ p.height_mm }}</td><td class="num">{{ p.qty }}</td></tr>
+      <tr>
+        <td>{{ p.name }}</td>
+        <td class="num">{{ p.width_mm }}</td>
+        <td class="num">{{ p.height_mm }}</td>
+        <td class="num">{{ p.qty }}</td>
+        <td>{% if p.grain %}<span class="tag">مثبّت</span>{% else %}—{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+
+  {% if g.leftovers %}
+  <h3>بواقي تستاهل تتحفظ ({{ g.leftover_m2 }} م²)</h3>
+  <table class="table">
+    <thead><tr><th>العرض</th><th>الطول</th><th>المساحة</th></tr></thead>
+    <tbody>
+    {% for l in g.leftovers %}
+      <tr><td class="num">{{ l.width_mm }}</td><td class="num">{{ l.height_mm }}</td>
+          <td class="num">{% widthratio l.width_mm 1 1 %}×{{ l.height_mm }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+{% endfor %}
+
+{% for g in bar_groups %}
+<div class="card">
+  <div class="spread">
+    <h2 style="margin:0">قطاع — {{ g.material.name }}</h2>
+    <div class="row">
+      <span class="tag">بارات 6 م: {{ g.bars|length }}</span>
+      <span class="tag">مستخدم: {{ g.used_m }} م.ط</span>
+      <span class="tag">مشترى: {{ g.bought_m }} م.ط</span>
+      <span class="tag {% if g.waste_percent > 25 %}tag-red{% else %}tag-green{% endif %}">هالك {{ g.waste_percent }}%</span>
+    </div>
+  </div>
+  {% if g.too_long %}
+    <p style="color:#8c3225">⚠ قطع أطول من البار:
+      {% for p in g.too_long %}{{ p.name }} ({{ p.length_mm }} مم){% if not forloop.last %}، {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+  {{ g.svg|safe }}
+  {% if g.reusable %}
+    <p style="color:#235a4a">✔ بواقي قابلة للاستخدام:
+      {% for r in g.reusable %}{{ r }} مم{% if not forloop.last %}، {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+  <table class="table">
+    <thead><tr><th>البار</th><th>القطعة</th><th>من (مم)</th><th>الطول (مم)</th></tr></thead>
+    <tbody>
+    {% for bar in g.bars %}
+      {% for p in bar.placements %}
+        <tr>
+          <td class="num">{{ bar.index }}</td>
+          <td>{{ p.name }}</td>
+          <td class="num">{{ p.start_mm }}</td>
+          <td class="num">{{ p.length_mm }}</td>
+        </tr>
+      {% endfor %}
     {% endfor %}
     </tbody>
   </table>
 </div>
-{% empty %}
-<div class="card"><p class="sub">مفيش قطع ألواح في المشروع ده (أبواب وشبابيك من قطاعات وزجاج بس).</p></div>
 {% endfor %}
+
+{% if not panel_groups and not bar_groups %}
+<div class="card"><p class="sub">مفيش قطع خامات في المشروع ده لسه.</p></div>
+{% endif %}
+
+{% if leftovers_total %}
+<div class="card">
+  <div class="spread">
+    <div>
+      <h2 style="margin:0">تحفظ البواقي في المخزون؟</h2>
+      <p class="sub" style="margin:4px 0 0">{{ leftovers_total }} بقية قابلة للاستخدام. لو حفظتها، أول مشروع جديد هيلاقيها ويستخدمها قبل ما يشتري ألواح.</p>
+    </div>
+    <form method="post" action="{% url 'project_leftovers_to_stock' project.pk %}">
+      {% csrf_token %}
+      <button class="btn btn-green" type="submit">أضف البواقي للمخزون</button>
+    </form>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

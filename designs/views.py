@@ -9,11 +9,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from catalog.models import Material, ProductTemplate
 
+from catalog.models import Offcut
+
 from .calc import calculate, spec_from_item
-from .drawing import frame_svg, kitchen_plan_svg, kitchen_svg, sheet_svg
+from .drawing import bars_svg, frame_svg, kitchen_plan_svg, kitchen_svg, sheet_svg
 from .forms import CustomerForm, ItemForm, ProjectForm
 from .models import Customer, Item, Project
-from .nesting import Piece, nest, summary
+from .plan import plan_project
 
 
 @login_required
@@ -74,26 +76,35 @@ def project_edit(request, pk=None):
     return render(request, "catalog/form.html", {"form": form, "title": "مشروع"})
 
 
-def _item_rows(project):
+def _item_rows(project, plan=None):
+    """أسعار القطع بالهالك الحقيقي من خطة المشروع (خطة واحدة لكل المشروع)."""
+    plan = plan if plan is not None else plan_project(project)
     rows = []
     for item in project.items.select_related(
         "frame_material", "glass_material", "panel_material", "worktop_material", "back_material"
     ):
-        calc = calculate(spec_from_item(item))
-        rows.append({"item": item, "calc": calc})
+        calc = calculate(spec_from_item(item, plan))
+        rows.append({
+            "item": item,
+            "calc": calc,
+            "price": calc.unit_price,
+            "total": calc.unit_price * item.qty,
+        })
     return rows
 
 
 @login_required
 def project_detail(request, pk):
     project = get_object_or_404(Project.objects.select_related("customer"), pk=pk)
-    rows = _item_rows(project)
+    plan = plan_project(project)
+    rows = _item_rows(project, plan)
     kitchen = [i for i in project.items.all() if i.kind == Item.KIND_KITCHEN]
-    total = sum((r["item"].total for r in rows), Decimal("0"))
+    total = sum((r["total"] for r in rows), Decimal("0"))
     return render(request, "designs/project_detail.html", {
         "project": project,
         "rows": rows,
         "total": total,
+        "plan": plan,
         "plan_svg": kitchen_plan_svg(kitchen) if kitchen else "",
     })
 
@@ -120,7 +131,8 @@ def item_edit(request, project_pk, pk=None):
 @login_required
 def item_detail(request, pk):
     item = get_object_or_404(Item.objects.select_related("project__customer"), pk=pk)
-    spec = spec_from_item(item)
+    plan = plan_project(item.project)
+    spec = spec_from_item(item, plan)
     calc = calculate(spec)
     svg = kitchen_svg(spec, item.name) if item.kind == Item.KIND_KITCHEN else frame_svg(spec, calc, item.name)
     return render(request, "designs/item_detail.html", {
@@ -128,38 +140,78 @@ def item_detail(request, pk):
         "spec": spec,
         "calc": calc,
         "svg": svg,
+        "total": calc.unit_price * item.qty,
     })
 
 
 @login_required
 def project_cutlist(request, pk):
     project = get_object_or_404(Project, pk=pk)
-    by_material = {}
-    for item in project.items.select_related("frame_material", "panel_material", "back_material"):
-        calc = calculate(spec_from_item(item))
-        for part in calc.parts:
-            key = (part.material_pk, part.material, part.thickness_mm)
-            by_material.setdefault(key, []).append(
-                Piece(f"{part.name} — {item.name[:18]}", part.width_mm, part.height_mm, part.qty * item.qty)
-            )
+    plan = plan_project(project)
 
-    groups = []
-    materials = {m.pk: m for m in Material.objects.all()}
-    for (pk_mat, name, thickness), pieces in by_material.items():
-        material = materials.get(pk_mat)
-        sheet_w = material.sheet_width_mm if material else 2440
-        sheet_h = material.sheet_height_mm if material else 1220
-        sheets, too_big = nest(pieces, sheet_w, sheet_h)
-        groups.append({
-            "material": name,
-            "thickness": thickness,
-            "sheets": sheets,
-            "summary": summary(sheets, too_big),
-            "sheet_svgs": [sheet_svg(s) for s in sheets],
-            "sheet_size": f"{sheet_w}×{sheet_h}",
-            "pieces": pieces,
+    panel_groups = []
+    for group in plan.panel_groups:
+        panel_groups.append({
+            "material": group.material,
+            "thickness": group.material.thickness_mm,
+            "sheet_size": f"{group.material.sheet_width_mm}×{group.material.sheet_height_mm}",
+            "sheets": group.sheets,
+            "sheet_svgs": [sheet_svg(s) for s in group.sheets],
+            "offcut_uses": group.offcut_uses,
+            "offcut_m2": round(sum(u.used_area for u in group.offcut_uses) / 1_000_000, 3),
+            "too_big": group.too_big,
+            "leftovers": [{"width_mm": int(w), "height_mm": int(h)} for w, h in group.leftovers],
+            "leftover_m2": group.leftover_m2,
+            "used_m2": group.used_m2,
+            "bought_m2": group.bought_m2,
+            "waste_percent": group.waste_percent,
+            "pieces": group.pieces,
         })
-    return render(request, "designs/cutlist.html", {"project": project, "groups": groups})
+
+    bar_groups = []
+    for group in plan.bar_groups:
+        bar_groups.append({
+            "material": group.material,
+            "plan": group.plan,
+            "bars": group.plan.bars,
+            "too_long": group.plan.too_long,
+            "reusable": group.plan.reusable,
+            "used_m": round(group.plan.used_mm / 1000, 3),
+            "bought_m": round(group.plan.bought_mm / 1000, 3),
+            "waste_percent": group.waste_percent,
+            "svg": bars_svg(group.plan, group.material.name),
+        })
+
+    return render(request, "designs/cutlist.html", {
+        "project": project,
+        "panel_groups": panel_groups,
+        "bar_groups": bar_groups,
+        "plan": plan,
+        "leftovers_total": len(plan.leftovers),
+    })
+
+
+@login_required
+def project_leftovers_to_stock(request, pk):
+    """يحوّل بواقي الألواح القابلة للاستخدام في المشروع لمخزون بواقي."""
+    project = get_object_or_404(Project, pk=pk)
+    if request.method != "POST":
+        return redirect("project_cutlist", pk=project.pk)
+    plan = plan_project(project)
+    created = 0
+    for leftover in plan.leftovers:
+        Offcut.objects.create(
+            material=leftover["material"],
+            width_mm=leftover["width_mm"],
+            height_mm=leftover["height_mm"],
+            note=f"بقية من مشروع {project.title[:60]}",
+        )
+        created += 1
+    if created:
+        messages.success(request, f"اتضاف {created} بقية للمخزون.")
+    else:
+        messages.info(request, "مفيش بواقي بحجم يستاهل التخزين في المشروع ده.")
+    return redirect("project_cutlist", pk=project.pk)
 
 
 @login_required

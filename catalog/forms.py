@@ -1,6 +1,6 @@
 from django import forms
 
-from .models import Hardware, Material, ProductTemplate, ShopSettings
+from .models import Hardware, Material, Offcut, ProductTemplate, ShopSettings
 
 
 class MaterialForm(forms.ModelForm):
@@ -28,3 +28,13 @@ class ProductTemplateForm(forms.ModelForm):
         fields = ["name", "kind", "width_mm", "height_mm", "depth_mm", "leaf_count", "panes_rows",
                   "panes_cols", "opening", "unit_type", "doors", "drawers", "shelves",
                   "frame_material", "glass_material", "panel_material", "worktop_material", "is_active"]
+
+
+class OffcutForm(forms.ModelForm):
+    class Meta:
+        model = Offcut
+        fields = ["material", "width_mm", "height_mm", "qty", "note"]
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["material"].queryset = Material.objects.filter(is_active=True)

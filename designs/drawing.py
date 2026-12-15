@@ -193,3 +193,38 @@ def sheet_svg(sheet, sheet_w=None, sheet_h=None):
     )
     out.append("</svg>")
     return "".join(out)
+
+
+def bars_svg(bar_plan, title="بارات القطاع"):
+    """رسم بارات القطاع: كل بار شريط أفقي والقطع عليه بمقاساتها."""
+    if not bar_plan.bars:
+        return ""
+    stock = bar_plan.stock_length_mm
+    row_h = 70
+    gap = 18
+    fs = max(20, int(stock * 0.012))
+    height = len(bar_plan.bars) * (row_h + gap) + gap + fs * 2
+    out = [
+        f'<svg viewBox="0 0 {stock + 40} {height}" xmlns="http://www.w3.org/2000/svg" class="drawing drawing-sheet" role="img">'
+    ]
+    y = gap
+    for bar in bar_plan.bars:
+        out.append(f'<rect x="10" y="{y}" width="{stock}" height="{row_h}" fill="#fbf8f2" stroke="#4a3f35" stroke-width="3"/>')
+        for i, p in enumerate(bar.placements):
+            fill = "#d9c9ae" if i % 2 == 0 else "#cbb894"
+            out.append(
+                f'<rect x="{10 + p.start_mm}" y="{y + 4}" width="{p.length_mm}" height="{row_h - 8}" fill="{fill}" stroke="#8a7455" stroke-width="1.5"/>'
+            )
+            if p.length_mm > stock * 0.08:
+                out.append(
+                    f'<text x="{10 + p.start_mm + p.length_mm / 2}" y="{y + row_h / 2 + fs / 3}" font-size="{fs}" fill="#4a3f35" text-anchor="middle">{p.length_mm}</text>'
+                )
+        if bar.waste_mm > 0:
+            out.append(
+                f'<text x="{10 + bar.used_mm + bar.waste_mm / 2}" y="{y + row_h / 2 + fs / 3}" font-size="{fs}" fill="#8c3225" text-anchor="middle">{bar.waste_mm}</text>'
+            )
+        out.append(f'<text x="10" y="{y - 3}" font-size="{fs}" fill="#6d5f4d">بار {bar.index}</text>')
+        y += row_h + gap
+    out.append(f'<text x="10" y="{y + fs}" font-size="{fs}" fill="#6d5f4d">{title} — {stock} مم</text>')
+    out.append("</svg>")
+    return "".join(out)

@@ -11,4 +11,6 @@ urlpatterns = [
     path("templates/new/", views.template_edit, name="template_create"),
     path("templates/<int:pk>/", views.template_edit, name="template_edit"),
     path("settings/", views.shop_settings, name="shop_settings"),
+    path("offcuts/new/", views.offcut_create, name="offcut_create"),
+    path("offcuts/<int:pk>/delete/", views.offcut_delete, name="offcut_delete"),
 ]

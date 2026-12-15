@@ -2,8 +2,8 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import HardwareForm, MaterialForm, ProductTemplateForm, ShopSettingsForm
-from .models import Hardware, Material, ProductTemplate, ShopSettings
+from .forms import HardwareForm, MaterialForm, OffcutForm, ProductTemplateForm, ShopSettingsForm
+from .models import Hardware, Material, Offcut, ProductTemplate, ShopSettings
 
 
 @login_required
@@ -12,7 +12,29 @@ def catalog_home(request):
         "materials": Material.objects.all(),
         "hardware": Hardware.objects.all(),
         "templates": ProductTemplate.objects.all(),
+        "offcuts": Offcut.objects.select_related("material").filter(is_active=True),
+        "offcut_form": OffcutForm(),
     })
+
+
+@login_required
+def offcut_create(request):
+    form = OffcutForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "اتضافت البقية للمخزون.")
+    else:
+        messages.error(request, "البقية مش مكتملة.")
+    return redirect("catalog_home")
+
+
+@login_required
+def offcut_delete(request, pk):
+    offcut = get_object_or_404(Offcut, pk=pk)
+    if request.method == "POST":
+        offcut.delete()
+        messages.success(request, "اتشالت من المخزون.")
+    return redirect("catalog_home")
 
 
 @login_required

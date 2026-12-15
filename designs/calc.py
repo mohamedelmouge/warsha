@@ -16,6 +16,30 @@ def q2(value):
     return D(value).quantize(D("0.01"), rounding=ROUND_HALF_UP)
 
 
+def waste_ratio_for(spec, material):
+    """نسبة الهالك لخامة: من خطة القص الحقيقية لو موجودة، وإلا نسبة الورشة."""
+    if material is None:
+        return D("0")
+    if spec.waste_by_material:
+        return D(str(spec.waste_by_material.get(material.pk, 0)))
+    return D(spec.waste_percent) / D("100")
+
+
+def _add_waste(calc, spec, material, qty, label):
+    """يضيف بند هالك بنفس كمية الخامة ونسبتها الحقيقية."""
+    ratio = waste_ratio_for(spec, material)
+    if ratio <= 0 or qty <= 0:
+        return
+    pct = q2(ratio * 100)
+    shown = f"{pct:.1f}" if pct < 1 else f"{pct:.0f}"
+    calc.cost_lines.append(CostLine(
+        f"{label} — {material.name} ({shown}%)",
+        q2(D(qty) * ratio),
+        material.unit,
+        money(material.price),
+    ))
+
+
 @dataclass
 class Mat:
     """نسخة بسيطة من الخامة تدخل الحساب."""
@@ -59,7 +83,8 @@ class Spec:
     worktop: Mat | None = None
     back: Mat | None = None
     labor_rate: D = D("150")
-    waste_percent: D = D("8")
+    waste_percent: D = D("8")  # احتياطي لما مفيش خطة قص
+    waste_by_material: dict = field(default_factory=dict)  # material_pk -> نسبة الهالك الحقيقية
     hardware: dict = field(default_factory=dict)  # role -> Hw
     extra_hardware: list = field(default_factory=list)  # [(name, qty, price)]
 
@@ -73,6 +98,7 @@ class Part:
     material: str
     thickness_mm: int = 18
     material_pk: int | None = None
+    grain: bool = False  # اتجاه العرق في اتجاه الطول، فممنوع تدويرها ٩٠ درجة
 
     @property
     def area_m2(self):
@@ -178,6 +204,7 @@ def _calc_frame_and_glass(spec):
 
     if spec.frame:
         calc.cost_lines.append(CostLine(f"قطاع — {spec.frame.name}", q2(frame_len_m), "م.ط", money(spec.frame.price)))
+        _add_waste(calc, spec, spec.frame, frame_len_m, "هالك قطاع")
         calc.linear.append(LinearPart("قطاع رأسي (إطار)", h, 2, spec.frame.name))
         calc.linear.append(LinearPart("قطاع أفقي (إطار)", w, 2, spec.frame.name))
         if cols > 1:
@@ -199,7 +226,8 @@ def _calc_frame_and_glass(spec):
     if spec.kind == "door" and spec.panel and spec.opening != "sliding":
         panel_area = D(inner_w) * D(inner_h) / D(1_000_000)
         calc.cost_lines.append(CostLine(f"حشو/ضلفة — {spec.panel.name}", q2(panel_area), "م²", money(spec.panel.price)))
-        calc.parts.append(Part("ضلفة الباب", inner_w, inner_h, 1, spec.panel.name, spec.panel.thickness_mm, spec.panel.pk))
+        _add_waste(calc, spec, spec.panel, panel_area, "هالك لوح")
+        calc.parts.append(Part("ضلفة الباب", inner_w, inner_h, 1, spec.panel.name, spec.panel.thickness_mm, spec.panel.pk, grain=True))
 
     leaves = max(1, spec.leaf_count)
     opening = spec.opening
@@ -258,19 +286,21 @@ def _calc_kitchen(spec):
     if spec.doors:
         door_w = int(w / spec.doors)
         door_h = h - 120 if h > 400 else h
-        parts.append(Part("باب الوحدة", door_w, door_h, spec.doors, spec.panel.name, t, spec.panel.pk))
+        parts.append(Part("باب الوحدة", door_w, door_h, spec.doors, spec.panel.name, t, spec.panel.pk, grain=True))
     if spec.drawers:
-        parts.append(Part("واجهة درج", w, 200, spec.drawers, spec.panel.name, t, spec.panel.pk))
+        parts.append(Part("واجهة درج", w, 200, spec.drawers, spec.panel.name, t, spec.panel.pk, grain=True))
 
     calc.parts = parts + calc.parts
     panel_area = sum((p.area_m2 for p in calc.parts if p.material_pk == spec.panel.pk), D("0"))
     if panel_area > 0:
         calc.cost_lines.append(CostLine(f"لوح — {spec.panel.name}", q2(panel_area), "م²", money(spec.panel.price)))
+        _add_waste(calc, spec, spec.panel, panel_area, "هالك لوح")
 
     back_parts = [p for p in calc.parts if spec.back and p.material_pk == spec.back.pk]
     if back_parts and spec.back:
         back_area = sum((p.area_m2 for p in back_parts), D("0"))
         calc.cost_lines.append(CostLine(f"ظهر — {spec.back.name}", q2(back_area), "م²", money(spec.back.price)))
+        _add_waste(calc, spec, spec.back, back_area, "هالك ظهر")
 
     if spec.worktop and spec.unit_type == "base":
         run_m = D(w) / D(1000)
@@ -310,8 +340,12 @@ def calculate(spec):
     return _calc_frame_and_glass(spec)
 
 
-def spec_from_item(item):
-    """يبني Spec من قطعة محفوظة في قاعدة البيانات."""
+def spec_from_item(item, plan=None):
+    """يبني Spec من قطعة محفوظة في قاعدة البيانات.
+
+    لو اتبعتت خطة المشروع (designs/plan.py) بيتحسب هالك كل خامة من القص الحقيقي،
+    وإلا بيرجع لنسبة الهالك العامة في إعدادات الورشة.
+    """
     from catalog.models import Hardware, ShopSettings
 
     def mat(m):
@@ -346,6 +380,7 @@ def spec_from_item(item):
         back=mat(item.back_material),
         labor_rate=shop.labor_rate_m2,
         waste_percent=shop.waste_percent,
+        waste_by_material=plan.waste_by_material if plan is not None else {},
         hardware=hw,
         extra_hardware=[(eh.hardware.name, eh.qty, eh.hardware.price) for eh in item.extra_hardware.select_related("hardware")],
     )

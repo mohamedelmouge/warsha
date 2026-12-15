@@ -45,7 +45,7 @@
   <div class="total-box" style="margin-top:12px;max-width:340px">
     <div class="line"><span>سعر الوحدة</span><span class="num">{{ calc.unit_price|floatformat:2 }} {{ shop.currency }}</span></div>
     <div class="line"><span>العدد</span><span class="num">{{ item.qty }}</span></div>
-    <div class="line grand"><span>الإجمالي</span><span class="num">{{ item.total|floatformat:2 }} {{ shop.currency }}</span></div>
+    <div class="line grand"><span>الإجمالي</span><span class="num">{{ total|floatformat:2 }} {{ shop.currency }}</span></div>
   </div>
 </div>
 

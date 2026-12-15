@@ -56,7 +56,17 @@ class Project(models.Model):
 
     @property
     def subtotal(self):
-        return sum((item.total for item in self.items.all()), Decimal("0"))
+        """مجموع أسعار القطع بالهالك الحقيقي من خطة القص (designs/plan.py)."""
+        from .calc import calculate, spec_from_item
+        from .plan import plan_project
+
+        plan = plan_project(self)
+        total = Decimal("0")
+        for item in self.items.select_related(
+            "panel_material", "back_material", "frame_material", "glass_material", "worktop_material"
+        ):
+            total += calculate(spec_from_item(item, plan)).unit_price * item.qty
+        return total
 
     @property
     def kitchen_items(self):
@@ -131,9 +141,10 @@ class Item(models.Model):
 
     @property
     def unit_price(self):
-        from .calc import spec_from_item, calculate
+        from .calc import calculate, spec_from_item
+        from .plan import plan_project
 
-        return calculate(spec_from_item(self)).unit_price
+        return calculate(spec_from_item(self, plan_project(self.project))).unit_price
 
     @property
     def total(self):

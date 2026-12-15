@@ -27,12 +27,21 @@ def window_spec(**kwargs):
 class DoorWindowCalcTests(TestCase):
     def test_frame_length_and_glass_area(self):
         calc = calculate(window_spec(opening="fixed"))
-        frame_line = calc.cost_lines[0]
+        frame_line = next(l for l in calc.cost_lines if l.label.startswith("قطاع —"))
+        glass_line = next(l for l in calc.cost_lines if l.label.startswith("زجاج —"))
         self.assertEqual(frame_line.qty, Decimal("4.80"))  # 2*(1200+1200) = 4.8 م.ط
-        glass_line = calc.cost_lines[1]
         self.assertEqual(glass_line.qty, Decimal("1.17"))  # (1200-120)² = 1.1664 م²
-        # قطاع 4.8 م.ط × 110 = 528، زجاج 1.17 م² × 380 = 444.60، جوان 4.8 × 25 = 120، مصنعية 1.44 × 150 = 216
-        self.assertEqual(calc.unit_price, Decimal("1308.60"))
+        # قطاع 528 + هالك قطاع 0.38×110=41.80 + زجاج 444.60 + جوان 120 + مصنعية 216
+        self.assertEqual(calc.unit_price, Decimal("1350.40"))
+
+    def test_waste_comes_from_the_cut_plan_when_available(self):
+        frame = Mat("قطاع", Decimal("110"), "m", profile_width_mm=60, pk=7)
+        spec = window_spec(opening="fixed", frame=frame, waste_by_material={7: 0.25})
+        calc = calculate(spec)
+        waste = next(l for l in calc.cost_lines if l.label.startswith("هالك قطاع"))
+        self.assertEqual(waste.qty, Decimal("1.20"))  # 4.8 م.ط × 25%
+        self.assertEqual(waste.total, Decimal("132.00"))
+        self.assertIn("25%", waste.label)
 
     def test_sliding_uses_rollers_not_hinges(self):
         calc = calculate(window_spec(opening="sliding", leaf_count=2, panes_cols=2))
@@ -205,3 +214,308 @@ class DemoLoginTests(TestCase):
             response = self.client.get("/demo/", follow=True)
         self.assertEqual(response.status_code, 200)
         self.assertTrue(User.objects.filter(username="demo").exists())
+
+
+class BarCuttingTests(TestCase):
+    def test_kerf_best_fit_and_reusable_leftovers(self):
+        from designs.bars import BarPiece, cut_bars
+
+        pieces = [BarPiece("أ", 3000), BarPiece("ب", 3000), BarPiece("ج", 2000),
+                  BarPiece("د", 1500), BarPiece("هـ", 1000)]
+        plan = cut_bars(pieces, stock_length_mm=6000, kerf_mm=3, min_reusable_mm=300)
+        self.assertEqual(len(plan.bars), 2)
+        self.assertEqual(plan.used_mm, 10500)
+        self.assertEqual(plan.bought_mm, 12000)
+        self.assertEqual(plan.waste_mm, 1500)
+        # البواقي: 1000 و500، الاتنين أطول من 300 فمحفوظين مش هالك
+        self.assertEqual(sorted(plan.reusable), [500, 1000])
+        self.assertEqual(plan.lost_mm, 0)
+        self.assertEqual(plan.waste_percent, 0.0)
+        # مفيش تعارض: كل قطعة واقعة جوه البار
+        for bar in plan.bars:
+            for p in bar.placements:
+                self.assertGreaterEqual(p.start_mm, 0)
+                self.assertLessEqual(p.start_mm + p.length_mm, bar.length_mm)
+
+    def test_reusable_leftover_is_not_charged_as_waste(self):
+        from designs.bars import BarPiece, cut_bars
+
+        plan = cut_bars([BarPiece("أ", 2000), BarPiece("ب", 3000)])
+        self.assertEqual(plan.used_mm, 5000)
+        self.assertEqual(plan.reusable, [1000])  # 6000 - 5000 (السُمك بيتحسب بين القطع بس)
+        self.assertEqual(plan.lost_mm, 0)
+        self.assertEqual(plan.waste_percent, 0.0)
+
+    def test_piece_longer_than_the_bar_is_reported(self):
+        from designs.bars import BarPiece, cut_bars
+
+        plan = cut_bars([BarPiece("طويل", 7000), BarPiece("عادي", 2000)])
+        self.assertEqual(len(plan.too_long), 1)
+        self.assertEqual(plan.too_long[0].name, "طويل")
+        self.assertEqual(len(plan.bars), 1)
+
+    def test_quantity_is_multiplied(self):
+        from designs.bars import BarPiece, cut_bars
+
+        # 2900 + 3 + 2900 = 5803 < 6000، فاتنين في البار
+        plan = cut_bars([BarPiece("ضلفة", 2900, qty=4)])
+        self.assertEqual(len(plan.bars), 2)
+        self.assertEqual(sum(len(b.placements) for b in plan.bars), 4)
+
+    def test_short_leftover_is_waste_not_reusable(self):
+        from designs.bars import BarPiece, cut_bars
+
+        plan = cut_bars([BarPiece("أ", 5900)], min_reusable_mm=300)
+        self.assertEqual(plan.reusable, [])
+        self.assertEqual(plan.waste_mm, 100)
+
+
+class GrainTests(TestCase):
+    def test_grain_keeps_its_length_along_the_sheet(self):
+        from designs.nesting import Piece, nest
+
+        sheets, too_big = nest([Piece("باب وحدة", 300, 730, 1, grain=True)], 2440, 1220)
+        self.assertEqual(too_big, [])
+        placement = sheets[0].placements[0]
+        # العرق بيمشي في اتجاه طول اللوح: الضلع الأطول (730) على عرض اللوح
+        self.assertEqual((placement.w, placement.h), (730, 300))
+
+    def test_grain_part_cannot_be_turned_across_the_sheet(self):
+        from designs.nesting import Piece, nest
+
+        # لوح بالطول (1220×2440): القطعة اللي مالهاش عرق بتلف وتدخل،
+        # واللي ليها عرق ممنوع تلف ٩٠ درجة فبتتسجل أكبر من اللوح.
+        sheets_grain, too_big_grain = nest([Piece("باب", 700, 1300, 1, grain=True)], 1220, 2440)
+        self.assertEqual(len(too_big_grain), 1)
+        self.assertEqual(len(sheets_grain), 0)
+
+        sheets_free, too_big_free = nest([Piece("باب", 700, 1300, 1, grain=False)], 1220, 2440)
+        self.assertEqual(too_big_free, [])
+        self.assertEqual(len(sheets_free), 1)
+        placement = sheets_free[0].placements[0]
+        self.assertEqual((placement.w, placement.h), (700, 1300))
+
+
+class OffcutStockTests(TestCase):
+    def test_offcuts_are_used_before_new_sheets(self):
+        from designs.nesting import OffcutBin, Piece, nest_with_offcuts
+
+        pieces = [Piece("ضلفة", 600, 400, 13)]
+        sheets_plain, _ = __import__("designs.nesting", fromlist=["nest"]).nest(pieces, 2440, 1220, 4)
+        sheets, uses, too_big = nest_with_offcuts(
+            pieces, 2440, 1220, 4, [OffcutBin("o1", 1220, 600)]
+        )
+        self.assertEqual(len(sheets_plain), 2)
+        self.assertEqual(len(uses), 1)
+        self.assertEqual(len(uses[0].placements), 2)
+        self.assertEqual(len(sheets), 1)
+        self.assertEqual(too_big, [])
+
+    def test_grain_piece_is_cut_once_even_when_stock_is_used(self):
+        from designs.nesting import OffcutBin, Piece, nest_with_offcuts
+
+        # قطعة ليها عرق (اتقصت متدورة في اللوح): ممنوع تتقص مرتين
+        pieces = [Piece("ضلفة عرق", 600, 730, 3, grain=True)]
+        sheets, uses, too_big = nest_with_offcuts(
+            pieces, 2440, 1220, 4, [OffcutBin("o1", 2440, 1220)]
+        )
+        total = sum(len(u.placements) for u in uses) + sum(len(s.placements) for s in sheets)
+        self.assertEqual(total, 3)
+        self.assertEqual(too_big, [])
+
+    def test_leftover_above_a_short_piece_in_a_row(self):
+        from designs.nesting import Piece, nest, sheet_leftovers
+
+        # صف فيه قطعة عالية (600) وقطعة واطية (200): الفراغ فوق الواطية يتحفظ
+        sheets, _ = nest([Piece("جانب", 600, 800), Piece("واجهة", 600, 200)], 2440, 1220, 4)
+        leftovers = sheet_leftovers(sheets[0], 200, 200, 4)
+        self.assertIn((600, 400), leftovers)
+
+    def test_sheet_leftovers_are_inside_the_sheet(self):
+        from designs.nesting import Piece, nest, sheet_leftovers
+
+        sheets, _ = nest([Piece("أ", 600, 400, 2)], 2440, 1220, 4)
+        leftovers = sheet_leftovers(sheets[0])
+        self.assertTrue(leftovers)
+        for w, h in leftovers:
+            self.assertGreaterEqual(w, 200)
+            self.assertLessEqual(w, 2440)
+            self.assertLessEqual(h, 1220)
+
+
+class ProjectPlanTests(TestCase):
+    def setUp(self):
+        from catalog.models import Hardware, Material, Offcut, ShopSettings
+        from designs.models import Customer, Item, Project
+
+        ShopSettings.get()
+        self.panel = Material.objects.create(name="لوح خطة", kind=Material.KIND_PANEL, unit=Material.UNIT_M2,
+                                            price=Decimal("320"), thickness_mm=18,
+                                            sheet_width_mm=2440, sheet_height_mm=1220)
+        self.back = Material.objects.create(name="ظهر خطة", kind=Material.KIND_BACK, unit=Material.UNIT_M2,
+                                            price=Decimal("140"), thickness_mm=6,
+                                            sheet_width_mm=2440, sheet_height_mm=1220)
+        self.frame = Material.objects.create(name="قطاع خطة", kind=Material.KIND_FRAME, unit=Material.UNIT_M,
+                                             price=Decimal("110"), profile_width_mm=60)
+        self.glass = Material.objects.create(name="زجاج خطة", kind=Material.KIND_GLASS, unit=Material.UNIT_M2,
+                                             price=Decimal("380"))
+        for name, role, price, unit in [
+            ("مفصلة خطة", Hardware.ROLE_HINGE, "28", "pcs"),
+            ("مقبض خطة", Hardware.ROLE_HANDLE, "45", "pcs"),
+            ("كالون خطة", Hardware.ROLE_LOCK, "260", "pcs"),
+            ("بكرة خطة", Hardware.ROLE_ROLLER, "60", "pcs"),
+            ("جوان خطة", Hardware.ROLE_GASKET, "25", "m"),
+            ("رجل خطة", Hardware.ROLE_LEG, "12", "pcs"),
+            ("مجرى خطة", Hardware.ROLE_SLIDE, "180", "pcs"),
+            ("مسند خطة", Hardware.ROLE_PIN, "3", "pcs"),
+        ]:
+            Hardware.objects.create(name=name, role=role, price=Decimal(price), unit=unit)
+        self.customer = Customer.objects.create(name="عميل خطة")
+        self.project = Project.objects.create(customer=self.customer, title="مشروع خطة")
+        self.unit = Item.objects.create(project=self.project, kind=Item.KIND_KITCHEN, name="وحدة",
+                                        width_mm=600, height_mm=850, depth_mm=600, qty=3,
+                                        unit_type="base", doors=2, panel_material=self.panel,
+                                        back_material=self.back)
+        self.window = Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="شباك",
+                                          width_mm=1200, height_mm=1200, qty=2, opening="casement",
+                                          frame_material=self.frame, glass_material=self.glass)
+        self.Offcut = Offcut
+
+    def test_plan_has_panels_and_bars_with_real_waste(self):
+        from designs.plan import plan_project
+
+        plan = plan_project(self.project)
+        self.assertEqual(len(plan.panel_groups), 2)  # لوح + ظهر
+        self.assertEqual(len(plan.bar_groups), 1)
+        self.assertGreater(plan.sheets, 0)
+        self.assertEqual(plan.bars, 2)  # 4.8 م.ط × 2 = 9.6 م.ط، والبار 6 م
+        for group in plan.panel_groups:
+            self.assertGreaterEqual(group.waste_percent, 0)
+        bar_group = plan.bar_groups[0]
+        self.assertAlmostEqual(bar_group.plan.used_mm / 1000, 9.6, places=3)
+        self.assertEqual(bar_group.plan.bought_mm, 12000)
+
+    def test_plan_waste_reaches_the_price(self):
+        from designs.calc import calculate, spec_from_item
+        from designs.plan import plan_project
+
+        plan = plan_project(self.project)
+        spec = spec_from_item(self.unit, plan)
+        self.assertEqual(spec.waste_by_material, plan.waste_by_material)
+
+        # نسبة هالك واضحة عشان نتأكد إن البند بيتحسب بنفس كمية الخامة
+        spec.waste_by_material = {self.panel.pk: 0.2, self.back.pk: 0.2}
+        calc = calculate(spec)
+        panel_line = [l for l in calc.cost_lines if l.label.startswith("لوح —")][0]
+        waste = [l for l in calc.cost_lines if l.label.startswith("هالك لوح")][0]
+        self.assertEqual(waste.qty, (panel_line.qty * Decimal("0.2")).quantize(Decimal("0.01")))
+        self.assertEqual(waste.unit_price, panel_line.unit_price)
+        self.assertEqual(calc.unit_price, sum((l.total for l in calc.cost_lines), Decimal("0")))
+
+    def test_offcut_stock_cuts_the_waste_charged_to_the_customer(self):
+        from designs.calc import calculate, spec_from_item
+        from designs.plan import plan_project
+
+        self.unit.qty = 1
+        self.unit.doors = 1
+        self.unit.save()
+        before = plan_project(self.project).waste_by_material[self.panel.pk]
+
+        # بواقي لوح كبيرة تغطي معظم قطع الوحدة
+        self.Offcut.objects.create(material=self.panel, width_mm=2440, height_mm=1220, qty=3)
+        self.Offcut.objects.create(material=self.back, width_mm=2440, height_mm=1220, qty=3)
+        plan = plan_project(self.project)
+        after = plan.waste_by_material[self.panel.pk]
+        self.assertLess(after, before)
+        self.assertLess(after, 0.01)
+        self.assertTrue(plan.offcuts_used)
+
+        spec = spec_from_item(self.unit, plan)
+        calc = calculate(spec)
+        lines = [l for l in calc.cost_lines if l.label.startswith("هالك لوح")]
+        self.assertLess(sum((l.total for l in lines), Decimal("0")), Decimal("5"))
+
+    def test_stock_offcuts_do_not_raise_the_price(self):
+        from designs.plan import plan_project
+
+        self.unit.qty = 2
+        self.unit.save()
+        without = self.project.subtotal
+        self.Offcut.objects.create(material=self.panel, width_mm=1200, height_mm=600, qty=2)
+        with_stock = self.project.subtotal
+        self.assertLessEqual(with_stock, without)
+
+    def test_offcut_remainder_goes_back_to_stock(self):
+        from designs.plan import plan_project
+
+        self.unit.qty = 1
+        self.unit.doors = 1
+        self.unit.save()
+        # بقية لوح كاملة تكفي الوحدة، فمفيش ألواح جديدة خالص
+        self.Offcut.objects.create(material=self.panel, width_mm=2440, height_mm=1220, qty=2)
+        self.Offcut.objects.create(material=self.back, width_mm=2440, height_mm=1220, qty=2)
+        plan = plan_project(self.project)
+        group = [g for g in plan.panel_groups if g.material.pk == self.panel.pk][0]
+        self.assertEqual(group.sheets, [])
+        self.assertTrue(plan.offcuts_used)
+        # الباقي من بقية المخزون بيتسجل كبقية تتحفظ تاني
+        self.assertTrue(group.leftovers)
+        self.assertGreater(group.leftover_m2, 0)
+
+    def test_project_subtotal_matches_the_plan_prices(self):
+        from designs.calc import calculate, spec_from_item
+        from designs.plan import plan_project
+
+        plan = plan_project(self.project)
+        expected = sum(
+            (calculate(spec_from_item(item, plan)).unit_price * item.qty for item in self.project.items.all()),
+            Decimal("0"),
+        )
+        self.assertEqual(self.project.subtotal, expected)
+
+    def test_offcut_from_stock_reduces_new_sheets(self):
+        from designs.plan import plan_project
+
+        before = plan_project(self.project)
+        sheet_count = len(before.panel_groups[0].sheets)
+        self.Offcut.objects.create(material=self.panel, width_mm=2440, height_mm=1220, qty=1)
+        after = plan_project(self.project)
+        self.assertTrue(after.panel_groups[0].offcut_uses)
+        self.assertLessEqual(len(after.panel_groups[0].sheets), sheet_count)
+
+
+class CutlistViewTests(TestCase):
+    def test_cutlist_page_and_leftovers_to_stock(self):
+        from catalog.models import Hardware, Material, Offcut, ShopSettings
+        from designs.models import Customer, Item, Project
+
+        ShopSettings.get()
+        panel = Material.objects.create(name="لوح قص", kind=Material.KIND_PANEL, unit=Material.UNIT_M2,
+                                        price=Decimal("320"), thickness_mm=18,
+                                        sheet_width_mm=2440, sheet_height_mm=1220)
+        frame = Material.objects.create(name="قطاع قص", kind=Material.KIND_FRAME, unit=Material.UNIT_M,
+                                        price=Decimal("110"), profile_width_mm=60)
+        Hardware.objects.create(name="مفصلة قص", role=Hardware.ROLE_HINGE, price=Decimal("28"))
+        Hardware.objects.create(name="مقبض قص", role=Hardware.ROLE_HANDLE, price=Decimal("45"))
+        Hardware.objects.create(name="رجل قص", role=Hardware.ROLE_LEG, price=Decimal("12"))
+        Hardware.objects.create(name="مسند قص", role=Hardware.ROLE_PIN, price=Decimal("3"))
+        customer = Customer.objects.create(name="عميل قص")
+        project = Project.objects.create(customer=customer, title="مشروع قص")
+        Item.objects.create(project=project, kind=Item.KIND_KITCHEN, name="وحدة قص",
+                            width_mm=600, height_mm=850, depth_mm=600, qty=2, unit_type="base",
+                            doors=2, panel_material=panel)
+        Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك قص",
+                            width_mm=1200, height_mm=1200, qty=1, opening="casement", frame_material=frame)
+
+        from django.contrib.auth.models import User
+        User.objects.create_user("cutter", password="pass12345")
+        self.client.login(username="cutter", password="pass12345")
+
+        response = self.client.get(reverse("project_cutlist", args=[project.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "بار قطاع 6 م")
+        self.assertContains(response, "هالك")
+
+        before = Offcut.objects.count()
+        self.client.post(reverse("project_leftovers_to_stock", args=[project.pk]))
+        self.assertGreater(Offcut.objects.count(), before)

@@ -49,6 +49,46 @@
 </div>
 
 <div class="card">
+  <h2 style="margin:0 0 6px">بواقي الألواح في المخزون</h2>
+  <p class="help">البواقي دي بتتستخدم في القص قبل شراء ألواح جديدة. تقدر تضيفها من هنا أو من صفحة قائمة القص بعد أي مشروع.</p>
+  {% if offcuts %}
+  <table class="table">
+    <thead><tr><th>الخامة</th><th>المقاس (مم)</th><th>المساحة</th><th>العدد</th><th>ملاحظة</th><th></th></tr></thead>
+    <tbody>
+    {% for o in offcuts %}
+      <tr>
+        <td>{{ o.material.name }}</td>
+        <td class="num">{{ o.width_mm }} × {{ o.height_mm }}</td>
+        <td class="num">{{ o.area_m2|floatformat:3 }} م²</td>
+        <td class="num">{{ o.qty }}</td>
+        <td>{{ o.note|default:"—" }}</td>
+        <td>
+          <form method="post" action="{% url 'offcut_delete' o.pk %}">
+            {% csrf_token %}<button class="btn btn-danger" type="submit">حذف</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+    <p class="sub">مفيش بواقي محفوظة.</p>
+  {% endif %}
+  <h3>إضافة بقية</h3>
+  <form method="post" action="{% url 'offcut_create' %}">
+    {% csrf_token %}
+    <div class="grid grid-4">
+      <p><label>الخامة</label>{{ offcut_form.material }}</p>
+      <p><label>العرض (مم)</label>{{ offcut_form.width_mm }}</p>
+      <p><label>الطول (مم)</label>{{ offcut_form.height_mm }}</p>
+      <p><label>العدد</label>{{ offcut_form.qty }}</p>
+    </div>
+    <p><label>ملاحظة</label>{{ offcut_form.note }}</p>
+    <button class="btn btn-primary" type="submit">أضف للمخزون</button>
+  </form>
+</div>
+
+<div class="card">
   <div class="spread"><h2 style="margin:0">قوالب المنتجات</h2><a class="btn btn-primary" href="{% url 'template_create' %}">قالب جديد</a></div>
   <table class="table">
     <thead><tr><th>القالب</th><th>النوع</th><th>المقاس</th><th></th></tr></thead>
