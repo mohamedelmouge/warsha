@@ -11,10 +11,14 @@ class Material(models.Model):
     KIND_FRAME = "frame"
     KIND_WORKTOP = "worktop"
     KIND_BACK = "back"
+    KIND_STEEL = "steel"
+    KIND_GASKET = "gasket"
     KIND_CHOICES = [
         (KIND_PANEL, "لوح (خشب/MDF)"),
         (KIND_GLASS, "زجاج"),
         (KIND_FRAME, "قطاع / بروفيل"),
+        (KIND_STEEL, "حديد تسليح"),
+        (KIND_GASKET, "جوان / كاوتش"),
         (KIND_WORKTOP, "سطح عمل (رخام/جرانيت)"),
         (KIND_BACK, "ظهر وخلفيات"),
     ]
@@ -59,10 +63,14 @@ class Hardware(models.Model):
     ROLE_LEG = "leg"
     ROLE_SLIDE = "slide"
     ROLE_PIN = "pin"
+    ROLE_ESPAG = "espag"
+    ROLE_TILT_GEAR = "tilt_gear"
     ROLE_CHOICES = [
-        (ROLE_HINGE, "مفصلة"),
+        (ROLE_HINGE, "مفصلة / مسكة"),
         (ROLE_HANDLE, "مقبض / أكرة"),
         (ROLE_LOCK, "كالون / قفل"),
+        (ROLE_ESPAG, "إسبانيوليت (قفل متعدد النقاط)"),
+        (ROLE_TILT_GEAR, "طقم قلب (تلت آند تيرن)"),
         (ROLE_ROLLER, "بكرة / عجل سحاب"),
         (ROLE_GASKET, "جوان / سيلكون"),
         (ROLE_LEG, "رجل وحدة"),
@@ -154,6 +162,80 @@ class Offcut(models.Model):
         return self.piece_area_m2 * max(1, self.qty)
 
 
+class ProfileSystem(models.Model):
+    """نظام قطاعات UPVC: السلسلة (60/70/80 مم) وقواعد القص والمقاسات بتاعتها.
+
+    الأرقام دي هي اللي بتفرق بين نظام ونظام، وبتتظبط من كتالوج المصنّع.
+    """
+
+    name = models.CharField("اسم النظام", max_length=120, help_text="مثال: سلسلة 60 أبيض / Veka Softline 70")
+    depth_mm = models.PositiveSmallIntegerField("عمق النظام (مم)", default=60)
+    chambers = models.PositiveSmallIntegerField("عدد الغرف", default=3)
+    bar_length_mm = models.PositiveIntegerField("طول البارة (مم)", default=6000)
+    weld_mm = models.DecimalField("سُمك اللحام لكل طرف (مم)", max_digits=4, decimal_places=1, default=Decimal("3"))
+    frame_sightline_mm = models.PositiveSmallIntegerField("عرض الإطار الظاهر (مم)", default=50)
+    mullion_mm = models.PositiveSmallIntegerField("عرض القائم/العارضة (مم)", default=64)
+    sash_overlap_mm = models.PositiveSmallIntegerField("تراكب الضلفة (مم)", default=16)
+    glass_sash_deduction_mm = models.PositiveSmallIntegerField("خصم زجاج الضلفة (مم)", default=86)
+    glass_fixed_deduction_mm = models.PositiveSmallIntegerField("خصم الزجاج الثابت (مم)", default=10)
+    bead_sash_deduction_mm = models.PositiveSmallIntegerField("خصم بيد الضلفة (مم)", default=76)
+    steel_setback_mm = models.PositiveSmallIntegerField("رجوع حديد التسليح (مم)", default=100)
+    steel_required = models.BooleanField("بيستخدم حديد تسليح", default=True)
+    steel_material = models.ForeignKey("Material", null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name="+", verbose_name="حديد التسليح",
+                                       limit_choices_to={"kind": "steel"})
+    frame_gasket = models.ForeignKey("Material", null=True, blank=True, on_delete=models.SET_NULL,
+                                     related_name="+", verbose_name="جوان الإطار",
+                                     limit_choices_to={"kind": "gasket"})
+    sash_gasket = models.ForeignKey("Material", null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name="+", verbose_name="جوان الضلفة",
+                                    limit_choices_to={"kind": "gasket"})
+    glazing_gasket = models.ForeignKey("Material", null=True, blank=True, on_delete=models.SET_NULL,
+                                       related_name="+", verbose_name="جوان الزجاج",
+                                       limit_choices_to={"kind": "gasket"})
+    notes = models.CharField("ملاحظات", max_length=200, blank=True)
+    is_active = models.BooleanField("متاح", default=True)
+
+    class Meta:
+        ordering = ["name"]
+        verbose_name = "نظام قطاعات UPVC"
+        verbose_name_plural = "أنظمة قطاعات UPVC"
+
+    def __str__(self):
+        return f"{self.name} ({self.depth_mm} مم)"
+
+
+class Profile(models.Model):
+    """قطاع واحد داخل النظام: إطار، ضلفة، قائم، بيد — بسعره بالمتر."""
+
+    KIND_FRAME = "frame"
+    KIND_SASH = "sash"
+    KIND_MULLION = "mullion"
+    KIND_BEAD = "bead"
+    KIND_CHOICES = [
+        (KIND_FRAME, "إطار"),
+        (KIND_SASH, "ضلفة"),
+        (KIND_MULLION, "قائم/عارضة"),
+        (KIND_BEAD, "بيد زجاج"),
+    ]
+
+    system = models.ForeignKey(ProfileSystem, on_delete=models.CASCADE, related_name="profiles", verbose_name="النظام")
+    kind = models.CharField("النوع", max_length=20, choices=KIND_CHOICES)
+    name = models.CharField("اسم القطاع", max_length=120)
+    price_per_m = models.DecimalField("سعر المتر", max_digits=10, decimal_places=2, default=Decimal("0"))
+    sightline_mm = models.PositiveSmallIntegerField("العرض الظاهر (مم)", default=0)
+    has_steel = models.BooleanField("فيه تجويف للحديد", default=True)
+    is_active = models.BooleanField("متاح", default=True)
+
+    class Meta:
+        ordering = ["system", "kind", "name"]
+        verbose_name = "قطاع UPVC"
+        verbose_name_plural = "قطاعات UPVC"
+
+    def __str__(self):
+        return f"{self.name} — {self.system.name}"
+
+
 class ShopSettings(models.Model):
     """إعدادات الورشة: تظهر على الفاتورة وتُستخدم في الحساب."""
 
@@ -164,6 +246,8 @@ class ShopSettings(models.Model):
     vat_rate = models.DecimalField("نسبة الضريبة %", max_digits=5, decimal_places=2, default=Decimal("14"))
     labor_rate_m2 = models.DecimalField("مصنعية المتر المربع", max_digits=10, decimal_places=2, default=Decimal("150"))
     waste_percent = models.DecimalField("نسبة الهالك المحسوبة %", max_digits=5, decimal_places=2, default=Decimal("8"))
+    margin_percent = models.DecimalField("هامش ربح %", max_digits=5, decimal_places=2, default=Decimal("0"),
+                                         help_text="بيتضاف على التكلفة في آخر الحساب")
 
     class Meta:
         verbose_name = "إعدادات الورشة"

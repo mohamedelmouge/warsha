@@ -1,6 +1,6 @@
 from django import forms
 
-from catalog.models import Material, ProductTemplate
+from catalog.models import Material, ProductTemplate, ProfileSystem
 
 from .models import Customer, Item, Project
 
@@ -24,7 +24,7 @@ class ItemForm(forms.ModelForm):
         model = Item
         fields = [
             "kind", "name", "template", "width_mm", "height_mm", "depth_mm", "qty",
-            "leaf_count", "panes_rows", "panes_cols", "opening",
+            "leaf_count", "panes_rows", "panes_cols", "opening", "system", "fixed_panes",
             "unit_type", "doors", "drawers", "shelves",
             "frame_material", "glass_material", "panel_material", "worktop_material", "back_material",
             "notes",
@@ -35,6 +35,10 @@ class ItemForm(forms.ModelForm):
         self.fields["template"].queryset = ProductTemplate.objects.filter(is_active=True)
         self.fields["template"].required = False
         self.fields["template"].help_text = "اختار قالب جاهز وهيتنسخ المقاس والخامات."
+        self.fields["system"].queryset = ProfileSystem.objects.filter(is_active=True)
+        self.fields["system"].required = False
+        self.fields["system"].help_text = "لو بتشتغل UPVC: اختار نظام القطاعات، والحساب هيستخدم قص UPVC."
+        self.fields["fixed_panes"].help_text = "الضلف اللي مش بتتفتح (ملهاش إكسسوار ولا زجاج ضلفة)."
         for field in ("frame_material", "glass_material", "panel_material", "worktop_material", "back_material"):
             self.fields[field].queryset = Material.objects.filter(is_active=True)
             self.fields[field].required = False
@@ -48,8 +52,8 @@ class ItemForm(forms.ModelForm):
             if not (data.get("doors") or data.get("drawers")):
                 self.add_error("doors", "الوحدة من غير أبواب ولا أدراج — ضيف واحد على الأقل.")
         else:
-            if not data.get("frame_material"):
-                self.add_error("frame_material", "الباب/الشباك محتاج قطاع.")
+            if not data.get("frame_material") and not data.get("system"):
+                self.add_error("frame_material", "الباب/الشباك محتاج قطاع، أو نظام UPVC.")
         return data
 
     def save(self, commit=True):

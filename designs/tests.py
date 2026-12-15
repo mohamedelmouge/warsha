@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
 from catalog.models import Hardware, Material, ShopSettings
@@ -340,6 +340,123 @@ class DevScriptsTests(TestCase):
             cwd=self.base, capture_output=True, text=True, env=env, timeout=60,
         )
         self.assertNotIn("Production settings are active", dev.stdout)
+
+
+class UpvcLayoutTests(SimpleTestCase):
+    """قواعد قص UPVC لازم تطابق مثال منشور لسلسلة 60 مم."""
+
+    def _lay(self):
+        from designs.upvc import SystemRules, layout
+
+        return layout(SystemRules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
+
+    def _cuts(self, lay, kind):
+        return {(p.label, p.length_mm, p.qty) for p in lay.pieces if p.kind == kind and not p.steel}
+
+    def test_frame_and_mullion_cut_lengths(self):
+        lay = self._lay()
+        cuts = self._cuts(lay, "frame")
+        self.assertIn(("إطار أفقي", 1206, 2), cuts)   # 1200 + 6 لحام
+        self.assertIn(("إطار رأسي", 1506, 2), cuts)   # 1500 + 6
+        self.assertIn(("قائم داخلي", 1400, 1), self._cuts(lay, "mullion"))  # نهايات مش متلحومة
+
+    def test_sash_bead_and_glass_sizes(self):
+        lay = self._lay()
+        sash = self._cuts(lay, "sash")
+        self.assertIn(("ضلفة 2 أفقية", 540, 2), sash)   # 518 + 16 تراكب + 6 لحام
+        self.assertIn(("ضلفة 2 رأسية", 1422, 2), sash)  # 1400 + 16 + 6
+        bead = self._cuts(lay, "bead")
+        self.assertIn(("بيد ثابت 1 أفقي", 518, 2), bead)
+        self.assertIn(("بيد ضلفة 2 أفقي", 458, 2), bead)  # 534 - 76
+        glass = sorted((p.width_mm, p.height_mm) for p in lay.panes)
+        self.assertEqual(glass, [(448, 1330), (508, 1390)])  # ضلفة - 86، ثابت - 10
+
+    def test_steel_is_short_of_the_weld_zone(self):
+        lay = self._lay()
+        steel = {(p.label, p.length_mm, p.qty) for p in lay.pieces if p.steel}
+        self.assertIn(("تسليح إطار أفقي", 1100, 2), steel)  # 1200 - 100
+        self.assertIn(("تسليح ضلفة 2 أفقية", 434, 2), steel)  # 534 - 100
+        self.assertIn(("تسليح قائم داخلي", 1300, 1), steel)
+
+    def test_fixed_window_has_no_sash(self):
+        from designs.upvc import SystemRules, layout
+
+        lay = layout(SystemRules(), 1000, 1000, opening="fixed")
+        self.assertEqual(lay.sashes, [])
+        self.assertEqual(lay.metres("sash"), 0)
+        self.assertGreater(lay.metres("bead"), 0)
+
+
+class UpvcPriceTests(SimpleTestCase):
+    def _prices(self):
+        from decimal import Decimal as D
+
+        from designs.calc import Hw
+        from designs.upvc import Prices
+
+        return Prices(
+            profiles={
+                "frame": ("إطار 60", D("95")),
+                "sash": ("ضلفة 60", D("110")),
+                "mullion": ("قائم 60", D("120")),
+                "bead": ("بيد", D("25")),
+            },
+            steel=("حديد مجلفن", D("35")),
+            glass=("زجاج مزدوج", D("450")),
+            gaskets={"frame": ("جوان إطار", D("12")), "sash": ("جوان ضلفة", D("12")),
+                     "glazing": ("جوان زجاج", D("10"))},
+            hardware={
+                "hinge": Hw("مفصلة", D("40"), "pcs", "hinge"),
+                "handle": Hw("مقبض", D("120"), "pcs", "handle"),
+                "espag": Hw("إسبانيوليت", D("260"), "pcs", "espag"),
+            },
+            labor_rate=D("180"),
+            margin_percent=D("20"),
+        )
+
+    def test_price_has_every_upvc_cost_line(self):
+        from designs.upvc import SystemRules, layout, price
+
+        lay = layout(SystemRules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
+        calc = price(lay, self._prices(), kind="window")
+        labels = " | ".join(line.label for line in calc.cost_lines)
+        for expected in ("قطاع إطار", "قطاع ضلفة", "قطاع قائم/عارضة", "بيد زجاج",
+                         "حديد تسليح", "زجاج", "جوان", "مقبض", "إسبانيوليت",
+                         "مصنعية", "هامش ربح"):
+            self.assertIn(expected, labels)
+        self.assertEqual(calc.warnings, [])
+
+    def test_price_per_m2_is_in_the_egyptian_market_band(self):
+        from decimal import Decimal as D
+
+        from designs.upvc import SystemRules, layout, price
+
+        lay = layout(SystemRules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
+        calc = price(lay, self._prices(), kind="window")
+        per_m2 = calc.unit_price / lay.area_m2
+        # نطاق السوق المصري 2025: 2000-6000 جنيه/م² (بيختلف بنوع القطاع والزجاج)
+        self.assertGreater(per_m2, D("2000"))
+        self.assertLess(per_m2, D("6000"))
+
+    def test_missing_hardware_role_is_a_warning_not_a_silent_zero(self):
+        from designs.upvc import SystemRules, layout, price
+
+        prices = self._prices()
+        prices.hardware.pop("espag")
+        lay = layout(SystemRules(), 1000, 1000, opening="casement")
+        calc = price(lay, prices, kind="window")
+        self.assertTrue(any("espag" in w for w in calc.warnings))
+
+    def test_missing_steel_price_is_a_warning_not_a_zero(self):
+        from decimal import Decimal as D
+
+        from designs.upvc import Prices, SystemRules, layout, price
+
+        prices = self._prices()
+        prices.steel = None
+        lay = layout(SystemRules(), 1000, 1000, opening="fixed")
+        calc = price(lay, prices)
+        self.assertTrue(any("حديد" in w for w in calc.warnings))
 
 
 class BarCuttingTests(TestCase):

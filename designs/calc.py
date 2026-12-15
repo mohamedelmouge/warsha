@@ -340,6 +340,66 @@ def calculate(spec):
     return _calc_frame_and_glass(spec)
 
 
+def calculate_item(item, plan=None):
+    """حساب القطعة من قاعدة البيانات: UPVC لو ليها نظام قطاعات، وإلا الطريقة العامة."""
+    if item.kind in ("window", "door") and item.system_id:
+        return upvc_calc_from_item(item)
+    return calculate(spec_from_item(item, plan))
+
+
+def upvc_calc_from_item(item):
+    """يحوّل قطعة UPVC لخطة قص وحساب كامل (designs/upvc.py)."""
+    from catalog.models import Hardware, ShopSettings
+
+    from . import upvc
+
+    system = item.system
+    rules = upvc.SystemRules(
+        name=system.name,
+        depth_mm=system.depth_mm,
+        bar_length_mm=system.bar_length_mm,
+        weld_mm=int(system.weld_mm),
+        frame_sightline_mm=system.frame_sightline_mm,
+        mullion_mm=system.mullion_mm,
+        sash_overlap_mm=system.sash_overlap_mm,
+        glass_sash_deduction_mm=system.glass_sash_deduction_mm,
+        glass_fixed_deduction_mm=system.glass_fixed_deduction_mm,
+        bead_sash_deduction_mm=system.bead_sash_deduction_mm,
+        steel_setback_mm=system.steel_setback_mm,
+        steel_required=system.steel_required,
+    )
+    lay = upvc.layout(
+        rules, item.width_mm, item.height_mm, item.opening or "fixed",
+        cols=item.panes_cols, rows=item.panes_rows, fixed_panes=item.fixed_panes,
+    )
+
+    profiles = {}
+    for profile in system.profiles.filter(is_active=True):
+        profiles.setdefault(profile.kind, (profile.name, profile.price_per_m))
+
+    steel = None
+    if system.steel_material_id:
+        steel = (system.steel_material.name, system.steel_material.price)
+
+    glass = None
+    if item.glass_material_id:
+        glass = (item.glass_material.name, item.glass_material.price)
+
+    gaskets = {}
+    for key, mat in (("frame", system.frame_gasket), ("sash", system.sash_gasket),
+                     ("glazing", system.glazing_gasket)):
+        if mat is not None:
+            gaskets[key] = (mat.name, mat.price)
+
+    hw = {h.role: Hw(h.name, h.price, h.unit, h.role) for h in Hardware.objects.filter(is_active=True)}
+    shop = ShopSettings.get()
+    prices = upvc.Prices(
+        profiles=profiles, steel=steel, glass=glass, gaskets=gaskets, hardware=hw,
+        labor_rate=shop.labor_rate_m2, margin_percent=shop.margin_percent,
+    )
+    return upvc.price(lay, prices, kind=item.kind)
+
+
 def spec_from_item(item, plan=None):
     """يبني Spec من قطعة محفوظة في قاعدة البيانات.
 

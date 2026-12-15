@@ -12,7 +12,7 @@ from catalog.models import Material, ProductTemplate
 
 from catalog.models import Offcut
 
-from .calc import calculate, spec_from_item
+from .calc import calculate_item, spec_from_item
 from .drawing import bars_svg, frame_svg, kitchen_plan_svg, kitchen_svg, sheet_svg
 from .forms import CustomerForm, ItemForm, ProjectForm
 from .models import Customer, Item, Project
@@ -84,7 +84,7 @@ def _item_rows(project, plan=None):
     for item in project.items.select_related(
         "frame_material", "glass_material", "panel_material", "worktop_material", "back_material"
     ):
-        calc = calculate(spec_from_item(item, plan))
+        calc = calculate_item(item, plan)
         rows.append({
             "item": item,
             "calc": calc,
@@ -134,7 +134,7 @@ def item_detail(request, pk):
     item = get_object_or_404(Item.objects.select_related("project__customer"), pk=pk)
     plan = plan_project(item.project)
     spec = spec_from_item(item, plan)
-    calc = calculate(spec)
+    calc = calculate_item(item, plan)
     svg = kitchen_svg(spec, item.name) if item.kind == Item.KIND_KITCHEN else frame_svg(spec, calc, item.name)
     return render(request, "designs/item_detail.html", {
         "item": item,
@@ -183,10 +183,26 @@ def project_cutlist(request, pk):
             "svg": bars_svg(group.plan, group.material.name),
         })
 
+    profile_groups = []
+    for group in plan.profile_groups:
+        profile_groups.append({
+            "name": group.name,
+            "system": group.system,
+            "plan": group.plan,
+            "bars": group.plan.bars,
+            "too_long": group.plan.too_long,
+            "reusable": group.plan.reusable,
+            "used_m": round(group.plan.used_mm / 1000, 3),
+            "bought_m": round(group.plan.bought_mm / 1000, 3),
+            "waste_percent": group.waste_percent,
+            "svg": bars_svg(group.plan, group.name),
+        })
+
     return render(request, "designs/cutlist.html", {
         "project": project,
         "panel_groups": panel_groups,
         "bar_groups": bar_groups,
+        "profile_groups": profile_groups,
         "plan": plan,
         "leftovers_total": len(plan.leftovers),
     })

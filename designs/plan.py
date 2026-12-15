@@ -7,7 +7,7 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from catalog.models import Material, Offcut
+from catalog.models import Material, Offcut, ProfileSystem
 
 from .bars import BarPiece, cut_bars
 from .calc import calculate, spec_from_item
@@ -73,9 +73,27 @@ class BarGroup:
 
 
 @dataclass
+class ProfileGroup:
+    """بارات قطاع UPVC لبروفيل واحد (إطار/ضلفة/قائم/بيد) في المشروع كله."""
+
+    name: str
+    system: object
+    plan: object
+
+    @property
+    def waste_ratio(self):
+        return max(0.0, self.plan.waste_ratio)
+
+    @property
+    def waste_percent(self):
+        return round(self.waste_ratio * 100, 1)
+
+
+@dataclass
 class ProjectPlan:
     panel_groups: list = field(default_factory=list)
     bar_groups: list = field(default_factory=list)
+    profile_groups: list = field(default_factory=list)
 
     @property
     def waste_by_material(self):
@@ -92,7 +110,8 @@ class ProjectPlan:
 
     @property
     def bars(self):
-        return sum(len(g.plan.bars) for g in self.bar_groups)
+        return (sum(len(g.plan.bars) for g in self.bar_groups)
+                + sum(len(g.plan.bars) for g in self.profile_groups))
 
     @property
     def panel_used_m2(self):
@@ -131,13 +150,23 @@ def _items(project):
 
 def plan_project(project):
     """يبني خطة الخامات للمشروع كله: قطع، ألواح، بارات، هالك، وبواقي."""
+    from .calc import calculate_item
+
     items = _items(project)
     panel_pieces = {}
     bar_pieces = {}
+    profile_pieces = {}
     item_names = {}
 
     for item in items:
         item_names[item.pk] = item.name
+        if item.system_id and item.kind in ("window", "door"):
+            upvc_calc = calculate_item(item)
+            for line in upvc_calc.linear:
+                profile_pieces.setdefault((item.system_id, line.material), []).append(
+                    BarPiece(line.name, line.length_mm, line.qty * max(1, item.qty))
+                )
+            continue
         calc = calculate(spec_from_item(item))
         for part in calc.parts:
             if part.material_pk is None:
@@ -194,6 +223,20 @@ def plan_project(project):
             new_m2=round(new_m2, 3),
             bought_m2=round(bought_m2, 3),
             lost_m2=max(0.0, lost_m2),
+        ))
+
+    systems = {}
+    for (system_id, name), pieces in profile_pieces.items():
+        if not pieces:
+            continue
+        if system_id not in systems:
+            systems[system_id] = ProfileSystem.objects.filter(pk=system_id).first()
+        system = systems[system_id]
+        if system is None:
+            continue
+        plan.profile_groups.append(ProfileGroup(
+            name=name, system=system,
+            plan=cut_bars(pieces, system.bar_length_mm, BAR_KERF_MM, BAR_MIN_REUSABLE_MM),
         ))
 
     for material_pk, pieces in bar_pieces.items():

@@ -82,6 +82,47 @@
 </div>
 {% endfor %}
 
+{% for g in profile_groups %}
+<div class="card">
+  <div class="spread">
+    <h2 style="margin:0">قطاع UPVC — {{ g.name }}</h2>
+    <div class="row">
+      <span class="tag">{{ g.system.name }} — بارة {{ g.system.bar_length_mm }} مم</span>
+      <span class="tag">بارات: {{ g.bars|length }}</span>
+      <span class="tag">مستخدم: {{ g.used_m }} م.ط</span>
+      <span class="tag">مشترى: {{ g.bought_m }} م.ط</span>
+      <span class="tag {% if g.waste_percent > 15 %}tag-red{% else %}tag-green{% endif %}">هالك {{ g.waste_percent }}%</span>
+    </div>
+  </div>
+  {% if g.too_long %}
+    <p style="color:#8c3225">⚠ قطع أطول من البارة:
+      {% for p in g.too_long %}{{ p.name }} ({{ p.length_mm }} مم){% if not forloop.last %}، {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+  {{ g.svg|safe }}
+  {% if g.reusable %}
+    <p style="color:#235a4a">✔ بواقي قابلة للاستخدام:
+      {% for r in g.reusable %}{{ r }} مم{% if not forloop.last %}، {% endif %}{% endfor %}
+    </p>
+  {% endif %}
+  <table class="table">
+    <thead><tr><th>البارة</th><th>القطعة</th><th>من (مم)</th><th>الطول (مم)</th></tr></thead>
+    <tbody>
+    {% for bar in g.bars %}
+      {% for p in bar.placements %}
+        <tr>
+          <td class="num">{{ bar.index }}</td>
+          <td>{{ p.name }}</td>
+          <td class="num">{{ p.start_mm }}</td>
+          <td class="num">{{ p.length_mm }}</td>
+        </tr>
+      {% endfor %}
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endfor %}
+
 {% for g in bar_groups %}
 <div class="card">
   <div class="spread">
@@ -122,7 +163,7 @@
 </div>
 {% endfor %}
 
-{% if not panel_groups and not bar_groups %}
+{% if not panel_groups and not bar_groups and not profile_groups %}
 <div class="card"><p class="sub">مفيش قطع خامات في المشروع ده لسه.</p></div>
 {% endif %}
 

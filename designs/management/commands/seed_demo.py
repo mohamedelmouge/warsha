@@ -8,7 +8,7 @@ from django.core.management import BaseCommand, call_command
 from django.utils import timezone
 
 from billing.models import Invoice, InvoiceLine
-from catalog.models import Hardware, Material, ProductTemplate, ShopSettings
+from catalog.models import Hardware, Material, ProductTemplate, Profile, ProfileSystem, ShopSettings
 from designs.models import Customer, Item, Project
 
 
@@ -103,6 +103,52 @@ class Command(BaseCommand):
             kind=ProductTemplate.KIND_KITCHEN, width_mm=600, height_mm=700, depth_mm=350,
             unit_type="wall", doors=2, drawers=0, shelves=1, panel_material=panel_white))
 
+        # نظام UPVC: سلسلة 60 مم بقواعد القص (تتظبط من كتالوج المصنّع)
+        steel, _ = Material.objects.get_or_create(
+            name="حديد تسليح مجلفن",
+            defaults=dict(kind=Material.KIND_STEEL, unit=Material.UNIT_M, price=Decimal("35")),
+        )
+        gasket_frame, _ = Material.objects.get_or_create(
+            name="جوان إطار EPDM",
+            defaults=dict(kind=Material.KIND_GASKET, unit=Material.UNIT_M, price=Decimal("12")),
+        )
+        gasket_sash, _ = Material.objects.get_or_create(
+            name="جوان ضلفة EPDM",
+            defaults=dict(kind=Material.KIND_GASKET, unit=Material.UNIT_M, price=Decimal("12")),
+        )
+        gasket_glazing, _ = Material.objects.get_or_create(
+            name="جوان زجاج",
+            defaults=dict(kind=Material.KIND_GASKET, unit=Material.UNIT_M, price=Decimal("10")),
+        )
+        system, _ = ProfileSystem.objects.get_or_create(
+            name="UPVC سلسلة 60 أبيض",
+            defaults=dict(depth_mm=60, chambers=3, bar_length_mm=6000, weld_mm=Decimal("3"),
+                          frame_sightline_mm=50, mullion_mm=64, sash_overlap_mm=16,
+                          glass_sash_deduction_mm=86, glass_fixed_deduction_mm=10,
+                          bead_sash_deduction_mm=76, steel_setback_mm=100, steel_required=True,
+                          steel_material=steel, frame_gasket=gasket_frame, sash_gasket=gasket_sash,
+                          glazing_gasket=gasket_glazing,
+                          notes="أرقام مبدئية من دليل تصنيع سلسلة 60 — ظبّطها على كتالوج قطاعك."),
+        )
+        for kind, name, price in (
+            ("frame", "إطار 60", "95"),
+            ("sash", "ضلفة 60", "110"),
+            ("mullion", "قائم/عارضة 60", "120"),
+            ("bead", "بيد زجاج 60", "25"),
+        ):
+            Profile.objects.get_or_create(system=system, kind=kind, name=name,
+                                          defaults=dict(price_per_m=Decimal(price)))
+
+        # إكسسوارات UPVC (الأدوار اللي الحساب بيستخدمها)
+        for name, role, price in (
+            ("مفصلة UPVC", Hardware.ROLE_HINGE, "40"),
+            ("مقبض UPVC بمفتاح", Hardware.ROLE_HANDLE, "120"),
+            ("إسبانيوليت UPVC", Hardware.ROLE_ESPAG, "260"),
+            ("طقم قلب وتفتيح", Hardware.ROLE_TILT_GEAR, "450"),
+        ):
+            Hardware.objects.get_or_create(name=name, defaults=dict(role=role, unit=Material.UNIT_PCS,
+                                                                    price=Decimal(price)))
+
         customer, _ = Customer.objects.get_or_create(
             name="أ. محمود عبد الرحمن",
             defaults=dict(phone="0100 111 2222", address="التجمع الخامس — الحي الأول", notes="بيتابع على الواتساب."),
@@ -118,15 +164,18 @@ class Command(BaseCommand):
                           notes="مقاسات مأخوذة على الطبيعة."),
         )
         if created:
-            Item.objects.create(project=project, kind=Item.KIND_DOOR, name="باب الشقة",
-                                width_mm=900, height_mm=2100, qty=1, opening="casement", leaf_count=1,
-                                frame_material=alu, panel_material=door_panel)
+            Item.objects.create(project=project, kind=Item.KIND_DOOR, name="باب شقة UPVC",
+                                width_mm=900, height_mm=2100, qty=1, opening="door", leaf_count=1,
+                                system=system, glass_material=glass_double)
             Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك الصالة",
                                 width_mm=1800, height_mm=1400, qty=2, opening="sliding", leaf_count=2,
                                 panes_rows=1, panes_cols=2, frame_material=alu, glass_material=glass_clear)
-            Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك المطبخ",
+            Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك مطبخ UPVC",
                                 width_mm=1000, height_mm=1000, qty=1, opening="casement", leaf_count=1,
-                                frame_material=upvc, glass_material=glass_double)
+                                system=system, glass_material=glass_double)
+            Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك صالة UPVC (ثابت + ضلفة)",
+                                width_mm=1200, height_mm=1500, qty=1, opening="casement",
+                                panes_cols=2, fixed_panes=1, system=system, glass_material=glass_double)
             Item.objects.create(project=project, kind=Item.KIND_KITCHEN, name="وحدة أرضية 60",
                                 width_mm=600, height_mm=850, depth_mm=600, qty=3, unit_type="base",
                                 doors=2, drawers=0, shelves=1, panel_material=panel_white,

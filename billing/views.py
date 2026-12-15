@@ -5,7 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from designs.calc import calculate, spec_from_item
+from designs.calc import calculate_item
 from designs.models import Project
 from designs.plan import plan_project
 
@@ -37,7 +37,7 @@ def invoice_from_project(request, project_pk):
     position = 0
     for item in project.items.all():
         position += 1
-        price = calculate(spec_from_item(item, plan)).unit_price
+        price = calculate_item(item, plan).unit_price
         InvoiceLine.objects.create(
             invoice=invoice,
             description=f"{item.name} — {item.width_mm}×{item.height_mm} مم",

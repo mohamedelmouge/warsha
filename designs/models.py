@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.db import models
 from django.urls import reverse
 
-from catalog.models import Hardware, Material, ProductTemplate
+from catalog.models import Hardware, Material, ProductTemplate, ProfileSystem
 
 
 class Customer(models.Model):
@@ -57,7 +57,7 @@ class Project(models.Model):
     @property
     def subtotal(self):
         """مجموع أسعار القطع بالهالك الحقيقي من خطة القص (designs/plan.py)."""
-        from .calc import calculate, spec_from_item
+        from .calc import calculate_item
         from .plan import plan_project
 
         plan = plan_project(self)
@@ -65,7 +65,7 @@ class Project(models.Model):
         for item in self.items.select_related(
             "panel_material", "back_material", "frame_material", "glass_material", "worktop_material"
         ):
-            total += calculate(spec_from_item(item, plan)).unit_price * item.qty
+            total += calculate_item(item, plan).unit_price * item.qty
         return total
 
     @property
@@ -94,7 +94,7 @@ class Item(models.Model):
 
     OPENING_CHOICES = [
         ("fixed", "ثابت"),
-        ("casement", "ضلفة عادية"),
+        ("casement", "ضلفة عادية (مفصلية)"),
         ("tilt_turn", "قلب وتفتيح"),
         ("sliding", "سحاب"),
         ("double", "ضلفتين (باب)"),
@@ -120,6 +120,11 @@ class Item(models.Model):
     drawers = models.PositiveSmallIntegerField("عدد الأدراج", default=0)
     shelves = models.PositiveSmallIntegerField("عدد الأرفف", default=1)
 
+    system = models.ForeignKey(ProfileSystem, null=True, blank=True, on_delete=models.SET_NULL,
+                               related_name="+", verbose_name="نظام قطاعات UPVC",
+                               help_text="لو مختار، الحساب بيستخدم قواعد النظام ده (قص UPVC).")
+    fixed_panes = models.PositiveSmallIntegerField("عدد الضلف الثابتة", default=0,
+                                                   help_text="من أول الفتحات: دي مش بتتفتح وملهاش إكسسوار.")
     frame_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="القطاع")
     glass_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الزجاج")
     panel_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="اللوح")
@@ -141,10 +146,10 @@ class Item(models.Model):
 
     @property
     def unit_price(self):
-        from .calc import calculate, spec_from_item
+        from .calc import calculate_item
         from .plan import plan_project
 
-        return calculate(spec_from_item(self, plan_project(self.project))).unit_price
+        return calculate_item(self, plan_project(self.project)).unit_price
 
     @property
     def total(self):
