@@ -172,3 +172,36 @@ class ViewTests(TestCase):
         })
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "محتاج قطاع")
+
+
+class DemoLoginTests(TestCase):
+    """/demo/ لازم يكون مقفول إلا لو اتفتح صريح في التطوير."""
+
+    def test_demo_login_off_by_default(self):
+        from django.contrib.auth.models import User
+        from django.test import override_settings
+
+        with override_settings(ALLOW_DEMO_LOGIN=False, DEBUG=True):
+            response = self.client.get("/demo/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response["Location"])
+        self.assertFalse(User.objects.filter(username="demo").exists())
+
+    def test_demo_login_off_in_production_even_if_flag_set(self):
+        from django.contrib.auth.models import User
+        from django.test import override_settings
+
+        with override_settings(ALLOW_DEMO_LOGIN=True, DEBUG=False):
+            response = self.client.get("/demo/")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login/", response["Location"])
+        self.assertFalse(User.objects.filter(username="demo").exists())
+
+    def test_demo_login_works_only_in_explicit_dev(self):
+        from django.contrib.auth.models import User
+        from django.test import override_settings
+
+        with override_settings(ALLOW_DEMO_LOGIN=True, DEBUG=True):
+            response = self.client.get("/demo/", follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(User.objects.filter(username="demo").exists())

@@ -7,3 +7,8 @@ staticfiles/
 venv/
 .env
 .DS_Store
+
+# بياناتك الحقيقية: أسعار الورشة والاسم والعنوان. متترفعش على GitHub.
+local/*
+!local/shop_data.example.json
+*.env

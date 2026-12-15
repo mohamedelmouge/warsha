@@ -173,8 +173,12 @@ def item_delete(request, pk):
 
 
 def demo_login(request):
-    """دخول سريع للتجربة المحلية فقط (DEBUG). في الإنتاج يتشال أو يتقفل."""
-    if not settings.DEBUG:
+    """دخول سريع للتجربة المحلية فقط.
+
+    مقفول إلا لو ALLOW_DEMO_LOGIN متفتح صريح في الإعدادات (settings_dev بيفتحه)،
+    ولازم DEBUG كمان. يعني أي نسخة منشورة مش بتنشئ ولا بتدخّل مستخدم تجريبي.
+    """
+    if not (getattr(settings, "ALLOW_DEMO_LOGIN", False) and settings.DEBUG):
         return redirect("login")
     user, created = User.objects.get_or_create(
         username="demo", defaults={"is_staff": True, "is_superuser": True}

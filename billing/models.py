@@ -1,6 +1,7 @@
+import time
 from decimal import Decimal, ROUND_HALF_UP
 
-from django.db import models, transaction
+from django.db import IntegrityError, OperationalError, models, transaction
 from django.urls import reverse
 
 from designs.models import Project
@@ -41,18 +42,50 @@ class Invoice(models.Model):
     def get_absolute_url(self):
         return reverse("invoice_detail", args=[self.pk])
 
+    ATTEMPTS = 10
+
     @classmethod
-    def next_number(cls, date):
+    def _next_number_for(cls, date):
+        """أول رقم فاضي للسنة. القراءة والكتابة بيحصلوا في نفس الترانزاكشن."""
         prefix = f"INV-{date.year}-"
-        with transaction.atomic():
-            last = cls.objects.filter(number__startswith=prefix).order_by("-number").first()
-            seq = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
+        last = (
+            cls.objects.filter(number__startswith=prefix)
+            .order_by("-number")
+            .values_list("number", flat=True)
+            .first()
+        )
+        seq = int(last.rsplit("-", 1)[1]) + 1 if last else 1
         return f"{prefix}{seq:04d}"
 
     def save(self, *args, **kwargs):
-        if not self.number:
-            self.number = self.next_number(self.issue_date)
-        super().save(*args, **kwargs)
+        """يحفظ الفاتورة برقم متسلسل آمن مع أكثر من طلب في نفس اللحظة.
+
+        الرقم بيتقرأ ويتكتب جوه نفس الترانزاكشن. لو اتنين طلبوا في نفس اللحظة،
+        واحد بياخد الرقم والتاني بياخد خطأ تكرار على العمود unique، فبيعيد
+        المحاولة وياخد الرقم اللي بعده. قفل قاعدة البيانات (SQLite) بيتعالج
+        بنفس الطريقة مع انتظار قصير متزايد.
+        """
+        if self.number:
+            return super().save(*args, **kwargs)
+
+        last_error = None
+        for attempt in range(self.ATTEMPTS):
+            try:
+                with transaction.atomic():
+                    self.number = self._next_number_for(self.issue_date)
+                    return super().save(*args, **kwargs)
+            except IntegrityError as exc:
+                self.number = ""
+                self.pk = None
+                if "number" not in str(exc).lower():
+                    raise
+                last_error = exc
+            except OperationalError as exc:
+                self.number = ""
+                self.pk = None
+                last_error = exc
+            time.sleep(min(0.02 * (2 ** attempt), 0.4))
+        raise last_error
 
     @property
     def subtotal(self):

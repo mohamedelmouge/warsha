@@ -1,0 +1,48 @@
+{
+  "_ملاحظة": "انسخ الملف ده لـ local/shop_data.json واملأه ببياناتك الحقيقية. مجلد local/ مستثنى من git، فمش هيتحفظ على GitHub.",
+  "shop": {
+    "shop_name": "اسم ورشتك",
+    "phone": "01xxxxxxxxx",
+    "address": "العنوان اللي يطلع على الفاتورة",
+    "currency": "جنيه",
+    "vat_rate": "14",
+    "labor_rate_m2": "150",
+    "waste_percent": "8"
+  },
+  "materials": [
+    {
+      "name": "MDF ميلامين أبيض 18 مم",
+      "kind": "panel",
+      "unit": "m2",
+      "price": "0",
+      "thickness_mm": 18,
+      "sheet_width_mm": 2440,
+      "sheet_height_mm": 1220
+    },
+    {
+      "name": "زجاج سيكوريت 6 مم شفاف",
+      "kind": "glass",
+      "unit": "m2",
+      "price": "0",
+      "thickness_mm": 6
+    },
+    {
+      "name": "قطاع ألوميتال أبيض",
+      "kind": "frame",
+      "unit": "m",
+      "price": "0",
+      "profile_width_mm": 60
+    },
+    {
+      "name": "رخام جرانيت",
+      "kind": "worktop",
+      "unit": "m",
+      "price": "0"
+    }
+  ],
+  "hardware": [
+    { "name": "مفصلة هيدروليكية", "role": "hinge", "unit": "pcs", "price": "0" },
+    { "name": "مقبض ألوميتال", "role": "handle", "unit": "pcs", "price": "0" },
+    { "name": "كالون أمان", "role": "lock", "unit": "pcs", "price": "0" }
+  ]
+}

@@ -12,24 +12,75 @@
 
 ![الفاتورة](docs/screenshots/invoice.png)
 
-## التشغيل
+## التشغيل للتطوير (محلي)
 
 ```bash
 python -m venv .venv
-# ويندوز
-.venv\Scripts\activate
-# لينكس/ماك
-source .venv/bin/activate
+.venv\Scripts\activate        # ويندوز
+source .venv/bin/activate     # لينكس/ماك
 
 pip install -r requirements.txt
-python manage.py migrate
-python manage.py seed_demo          # خامات وأسعار تجريبية + مشروعين + فاتورة
-python manage.py createsuperuser    # اختياري
+```
+
+بعد كده شغّل بإعدادات التطوير (هي اللي بتفتح DEBUG والدخول التجريبي):
+
+```bash
+./run_dev.sh migrate          # ويندوز: run_dev.bat migrate
+./run_dev.sh seed_demo        # بيانات تجريبية: خامات، قوالب، عملاء، مشروعين، فاتورة
+./run_dev.sh runserver
+```
+
+افتح `http://127.0.0.1:8000/demo/` وهيدخلك على حساب تجريبي.
+لو مش عايز الدخول التجريبي، اعمل حساب من `run_dev.sh createsuperuser` وادخل من `/login/`.
+
+بديل بدون السكربتات:
+
+```bash
+set DJANGO_SETTINGS_MODULE=joinery.settings_dev     # لينكس/ماك: export ...
 python manage.py runserver
 ```
 
-افتح `http://127.0.0.1:8000/demo/` وهيدخلك على حساب تجريبي (ده شغال وقت `DEBUG` بس)،
-أو `http://127.0.0.1:8000/login/` بحسابك.
+## النشر (إعدادات الإنتاج)
+
+الإعداد الافتراضي `joinery/settings.py` إعدادات إنتاج آمنة، ومفيش أي قيمة سرية جوه الكود:
+
+| متغير البيئة | لازم؟ | الافتراضي | بيعمل إيه |
+| --- | --- | --- | --- |
+| `DJANGO_SECRET_KEY` | أيوه | — (السيرفر بيرفض يشتغل) | مفتاح Django السري |
+| `DJANGO_ALLOWED_HOSTS` | أيوه | فاضي | الدومينات المسموحة، مفصولة بفاصلة |
+| `DJANGO_DEBUG` | لا | `0` | سيبها مقفولة في الإنتاج |
+| `ALLOW_DEMO_LOGIN` | لا | `0` | الدخول التجريبي (وبيتقفل كمان لو DEBUG مقفول) |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | لو محتاج | فاضي | أصول HTTPS الموثوقة |
+| `DJANGO_SECURE_SSL_REDIRECT` | لا | `1` | تحويل HTTP لـ HTTPS |
+| `DJANGO_SECURE_COOKIES` | لا | `1` | كوكيز HTTPS فقط |
+| `DJANGO_HSTS_SECONDS` | لا | `0` | مدة HSTS |
+
+```bash
+export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+export DJANGO_ALLOWED_HOSTS=warsha.example.com
+python manage.py migrate
+python manage.py collectstatic --noinput
+gunicorn joinery.wsgi:application        # أو أي سيرفر WSGI
+```
+
+بعد كده اعمل حساب مدير: `python manage.py createsuperuser` وادخل من `/login/`. الدخول التجريبي مقفول هنا.
+
+
+## بياناتك الحقيقية — مكانها بره الريبو
+
+الريبو ده عام، فممنوع أي بيانات عملاء أو أسعار حقيقية تتحفظ فيه. حاجتين مستثنيين من git:
+
+1. **قاعدة البيانات** `db.sqlite3`: فيها العملاء والمشاريع والفواتير والأسعار اللي بتكتبها من الشاشة. مستثناة من git، فبتفضل على جهازك.
+2. **ملف بيانات الورشة** `local/shop_data.json`: اسم الورشة والهاتف والعنوان وضريبة وأسعار الخامات والإكسسوارات، لو عايز تحتفظ بيها في ملف بره قاعدة البيانات (مفيد للنسخ الاحتياطي ولما تحب ترجعها بعد تنصيب جديد).
+
+```bash
+cp local/shop_data.example.json local/shop_data.json   # املأه ببياناتك
+python manage.py load_shop_data                        # أو --path لأي مسار
+```
+
+- مجلد `local/` كله مستثنى من git ما عدا `shop_data.example.json` (قالب فاضي).
+- الأمر بيحدّث الموجود بدل ما يكرره، فتقدر تشغله كل ما أسعارك تتغير.
+- قبل أي `git add` اتأكد: `git status` مش بيوري `db.sqlite3` ولا `local/shop_data.json`.
 
 ## إيه اللي جوه
 
@@ -54,22 +105,28 @@ python manage.py runserver
 **وحدة مطبخ**: الجوانب والأرضية والقمة والأرفف والأبواب وواجهات الأدراج، كل واحدة بمقاسها،
 وبتتحول لمساحة لوح × سعر المتر المربع. سطح العمل بالمتر الطولي، والحرف بالمتر.
 
+**ترقيم الفواتير**: الرقم بيتقرأ ويتكتب في نفس الترانزاكشن، ولو رقم اتاخد في نفس اللحظة
+الفاتورة بتعيد المحاولة وتاخد الرقم اللي بعده، فمفيش فاتورة بتفشل ومفيش رقم بيتكرر
+(`billing/models.py` + اختبار بتزامن حقيقي في `billing/tests.py`).
+
 ## الاختبارات
 
 ```bash
-python manage.py test
+./run_dev.sh test        # أو: DJANGO_SETTINGS_MODULE=joinery.settings_dev python manage.py test
 ```
 
-18 اختبار: حساب الباب/الشباك/الوحدة، التفقيط العربي، ترقيم الفواتير، الإجماليات والخصم والضريبة،
-ترتيب القطع على الألواح (مفيش تراكب ومفيش قطعة بره اللوح)، وصفحات الموقع كلها.
+27 اختبار: حساب الباب/الشباك/الوحدة، التفقيط العربي، ترقيم الفواتير تحت تزامن، الإجماليات
+والخصم والضريبة، ترتيب القطع على الألواح (مفيش تراكب ومفيش قطعة بره اللوح)، تحميل بيانات
+الورشة، إطفاء الدخول التجريبي، وصفحات الموقع كلها.
 
 ## هيكل المشروع
 
 ```
-joinery/          إعدادات المشروع والروابط
+joinery/          إعدادات المشروع والروابط (settings.py للإنتاج، settings_dev.py للتطوير)
 catalog/          الخامات، الإكسسوارات، قوالب المنتجات، إعدادات الورشة
 designs/          العملاء، المشاريع، القطع، محرك الحساب، الرسم، القص
 billing/          الفواتير، التفقيط العربي
+local/            بياناتك الحقيقية (مستثنى من git)
 templates/        صفحات HTML (RTL عربي)
 static/css/       تنسيق واحد، من غير أي مكتبة
 ```
@@ -81,4 +138,3 @@ static/css/       تنسيق واحد، من غير أي مكتبة
 - مفيش PDF من السيرفر: الطباعة من المتصفح (Ctrl+P → حفظ كـ PDF) عشان العربي يطلع مظبوط.
 - مفيش صلاحيات متعددة ولا فروع ولا مخزون.
 - أسعار `seed_demo` تقديرية للتجربة، مش أسعار سوق مؤكدة.
-- `SECRET_KEY` في `settings.py` للتطوير بس، ولازم يتغير قبل أي نشر حقيقي.
