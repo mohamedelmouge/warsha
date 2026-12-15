@@ -12,7 +12,7 @@ from catalog.models import Material, ProductTemplate
 
 from catalog.models import Offcut
 
-from .calc import calculate_item, spec_from_item
+from .calc import calculate_item, q2, spec_from_item
 from .drawing import bars_svg, frame_svg, kitchen_plan_svg, kitchen_svg, sheet_svg
 from .forms import CustomerForm, ItemForm, ProjectForm
 from .models import Customer, Item, Project
@@ -205,6 +205,75 @@ def project_cutlist(request, pk):
         "profile_groups": profile_groups,
         "plan": plan,
         "leftovers_total": len(plan.leftovers),
+    })
+
+
+@login_required
+def project_purchase_order(request, pk):
+    """طلبية المشتريات: الأعواد والإكسسوارات والزجاج اللي الورشة بتشتريها للمشروع."""
+    from collections import OrderedDict
+
+    project = get_object_or_404(Project, pk=pk)
+    plan = plan_project(project)
+
+    profiles = []
+    for group in plan.profile_groups:
+        profiles.append({
+            "name": group.name,
+            "system": group.system.name,
+            "bars": len(group.plan.bars),
+            "bar_length_mm": group.system.bar_length_mm,
+            "metres": round(group.plan.bought_mm / 1000, 2),
+            "used_m": round(group.plan.used_mm / 1000, 2),
+            "reusable": len(group.plan.reusable),
+        })
+    bar_materials = []
+    for group in plan.bar_groups:
+        bar_materials.append({
+            "name": group.material.name,
+            "bars": len(group.plan.bars),
+            "bar_length_mm": group.plan.stock_length_mm,
+            "metres": round(group.plan.bought_mm / 1000, 2),
+            "reusable": len(group.plan.reusable),
+        })
+
+    glass = OrderedDict()
+    gaskets = OrderedDict()
+    hardware = OrderedDict()
+    steel_m = Decimal("0")
+    for item in project.items.select_related("system", "glass_material"):
+        calc = calculate_item(item, plan)
+        for pane in calc.glass:
+            key = (pane.width_mm, pane.height_mm, pane.material)
+            row = glass.setdefault(key, {"width_mm": pane.width_mm, "height_mm": pane.height_mm,
+                                         "material": pane.material, "qty": 0})
+            row["qty"] += pane.qty * item.qty
+        for line in calc.cost_lines:
+            if line.label.startswith("حديد تسليح"):
+                steel_m += line.qty
+            elif line.label.startswith("جوان"):
+                row = gaskets.setdefault(line.label, {"label": line.label, "qty": Decimal("0"), "unit": line.unit})
+                row["qty"] += line.qty * item.qty
+        for line in calc.hardware:
+            row = hardware.setdefault(line.label, {"label": line.label, "qty": Decimal("0"), "unit": line.unit})
+            row["qty"] += line.qty * item.qty
+
+    steel_bars = int((steel_m / Decimal("6")).to_integral_value(rounding="ROUND_CEILING")) if steel_m else 0
+
+    return render(request, "designs/purchase_order.html", {
+        "project": project,
+        "profiles": profiles,
+        "bar_materials": bar_materials,
+        "steel_m": q2(steel_m),
+        "steel_bars": steel_bars,
+        "glass": [
+            {**row, "area": round(row["width_mm"] * row["height_mm"] * row["qty"] / 1_000_000, 3)}
+            for row in glass.values()
+        ],
+        "gaskets": list(gaskets.values()),
+        "hardware": list(hardware.values()),
+        "panel_groups": plan.panel_groups,
+        "offcuts_used": plan.offcuts_used,
     })
 
 

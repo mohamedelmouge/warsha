@@ -432,6 +432,99 @@ class UpvcLayoutTests(SimpleTestCase):
         self.assertGreater(lay.metres("bead"), 0)
 
 
+class UpvcSlidingTests(SimpleTestCase):
+    """تخصيمة السحاب: نفس مثال منشور (180×150 درفتين) لازم يطلع 89×144 والزجاج 80×135."""
+
+    def _rules(self):
+        from designs.upvc import SystemRules
+
+        return SystemRules(
+            sliding_sash_width_deduction_mm=70,
+            sliding_sash_height_deduction_mm=60,
+            interlock_overlap_mm=50,
+            glass_sash_deduction_mm=90,
+            bead_sash_deduction_mm=80,
+        )
+
+    def test_sliding_sash_and_glass_sizes(self):
+        from designs.upvc import layout
+
+        lay = layout(self._rules(), 1800, 1500, opening="sliding", leaves=2)
+        sash_w = {p.length_mm for p in lay.pieces if p.kind == "sash" and not p.steel}
+        # 890 نهائي + 6 لحام
+        self.assertIn(896, sash_w)
+        self.assertEqual([(p.width_mm, p.height_mm) for p in lay.panes], [(800, 1350), (800, 1350)])
+        self.assertEqual(len(lay.sashes), 2)
+
+    def test_three_leaves_have_two_interlocks(self):
+        from designs.upvc import layout
+
+        lay = layout(self._rules(), 2400, 1500, opening="sliding", leaves=3)
+        # (2400 - 70 + 2×50) / 3 = 810 نهائي
+        self.assertIn(816, {p.length_mm for p in lay.pieces if p.kind == "sash" and not p.steel})
+        self.assertEqual(len(lay.sashes), 3)
+
+    def test_sliding_has_tracks_and_rollers(self):
+        from decimal import Decimal as D
+
+        from designs.calc import Hw
+        from designs.upvc import Prices, layout, price
+
+        lay = layout(self._rules(), 1800, 1500, opening="sliding", leaves=2)
+        prices = Prices(
+            profiles={"frame": ("حلق", D("95")), "sash": ("درفة", D("110")),
+                      "mullion": ("مجرى", D("80")), "bead": ("بيد", D("25"))},
+            steel=("حديد", D("35")), glass=("زجاج", D("450")),
+            gaskets={"frame": ("جوان", D("12"))},
+            hardware={"roller": Hw("بكرة", D("30"), "pcs", "roller"),
+                      "handle": Hw("مقبض", D("120"), "pcs", "handle")},
+            labor_rate=D("150"),
+        )
+        calc = price(lay, prices, kind="window")
+        labels = " | ".join(line.label for line in calc.cost_lines)
+        self.assertIn("قطاع قائم/عارضة", labels)  # المجرى العلوي والسفلي
+        self.assertIn("بكرة", labels)
+        self.assertEqual(calc.warnings, [])
+
+
+class PurchaseOrderTests(TestCase):
+    def setUp(self):
+        from decimal import Decimal as D
+
+        from catalog.models import Material, Profile, ProfileSystem
+        from designs.models import Customer, Item, Project
+
+        ShopSettings.get()
+        self.glass = Material.objects.create(name="زجاج دوبل", kind=Material.KIND_GLASS,
+                                             unit=Material.UNIT_M2, price=D("950"), thickness_mm=24)
+        system = ProfileSystem.objects.create(name="UPVC 60 تجريبي", steel_required=False)
+        for kind, name, price in (("frame", "إطار", "95"), ("sash", "ضلفة", "110"),
+                                  ("mullion", "قائم", "120"), ("bead", "بيد", "25")):
+            Profile.objects.create(system=system, kind=kind, name=name, price_per_m=D(price))
+        customer = Customer.objects.create(name="عميل")
+        self.project = Project.objects.create(customer=customer, title="مشروع شراء")
+        Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="شباك",
+                            width_mm=1200, height_mm=1500, qty=1, opening="casement",
+                            panes_cols=2, fixed_panes=1, system=system, glass_material=self.glass)
+        self.user = __import__("django.contrib.auth", fromlist=["models"]).models.User.objects.create_user("po", password="x")
+        self.client.force_login(self.user)
+
+    def test_purchase_order_lists_bars_glass_and_hardware(self):
+        response = self.client.get(reverse("project_purchase_order", args=[self.project.pk]))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn("طلبية مشتريات", html)
+        self.assertIn("قطاعات UPVC", html)
+        self.assertIn("448", html)   # مقاس زجاج الضلفة
+        self.assertIn("508", html)   # مقاس الزجاج الثابت
+        self.assertIn("إطار", html)
+
+    def test_purchase_order_needs_login(self):
+        self.client.logout()
+        response = self.client.get(reverse("project_purchase_order", args=[self.project.pk]))
+        self.assertEqual(response.status_code, 302)
+
+
 class UpvcPriceTests(SimpleTestCase):
     def _prices(self):
         from decimal import Decimal as D

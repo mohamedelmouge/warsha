@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}طلبية مشتريات — {{ project.title }}{% endblock %}
+{% block content %}
+<div class="spread">
+  <div>
+    <h1>طلبية مشتريات</h1>
+    <p class="sub"><a href="{% url 'project_detail' project.pk %}">{{ project.title }}</a> — اللي الورشة بتشتريه فعلاً للمشروع ده، من خطة القص نفسها.</p>
+  </div>
+  <div class="row">
+    <a class="btn" href="{% url 'project_cutlist' project.pk %}">قائمة القص</a>
+  </div>
+</div>
+
+{% if profiles %}
+<div class="card">
+  <h2>قطاعات UPVC (أعواد)</h2>
+  <table class="table">
+    <thead><tr><th>القطاع</th><th>النظام</th><th>طول العود</th><th>أعواد للشراء</th><th>إجمالي الأمتار</th><th>بواقي تتحفظ</th></tr></thead>
+    <tbody>
+    {% for p in profiles %}
+      <tr>
+        <td>{{ p.name }}</td>
+        <td>{{ p.system }}</td>
+        <td class="num">{{ p.bar_length_mm }} مم</td>
+        <td class="num"><b>{{ p.bars }}</b></td>
+        <td class="num">{{ p.metres }} م.ط</td>
+        <td class="num">{{ p.reusable }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if bar_materials %}
+<div class="card">
+  <h2>قطاعات ألوميتال (أعواد)</h2>
+  <table class="table">
+    <thead><tr><th>القطاع</th><th>طول العود</th><th>أعواد للشراء</th><th>إجمالي الأمتار</th><th>بواقي تتحفظ</th></tr></thead>
+    <tbody>
+    {% for p in bar_materials %}
+      <tr>
+        <td>{{ p.name }}</td>
+        <td class="num">{{ p.bar_length_mm }} مم</td>
+        <td class="num"><b>{{ p.bars }}</b></td>
+        <td class="num">{{ p.metres }} م.ط</td>
+        <td class="num">{{ p.reusable }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if steel_m %}
+<div class="card">
+  <h2>حديد التسليح</h2>
+  <p class="sub">{{ steel_m }} م.ط — يعني <b>{{ steel_bars }}</b> عود 6 م.</p>
+</div>
+{% endif %}
+
+{% if glass %}
+<div class="card">
+  <h2>الزجاج (يتطلب بمقاس)</h2>
+  <table class="table">
+    <thead><tr><th>الزجاج</th><th>العرض (مم)</th><th>الارتفاع (مم)</th><th>العدد</th><th>المساحة</th></tr></thead>
+    <tbody>
+    {% for g in glass %}
+      <tr>
+        <td>{{ g.material }}</td>
+        <td class="num">{{ g.width_mm }}</td>
+        <td class="num">{{ g.height_mm }}</td>
+        <td class="num">{{ g.qty }}</td>
+        <td class="num">{{ g.area }} م²</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if gaskets %}
+<div class="card">
+  <h2>جوانات</h2>
+  <table class="table">
+    <thead><tr><th>البند</th><th>الكمية</th><th>الوحدة</th></tr></thead>
+    <tbody>
+    {% for g in gaskets %}
+      <tr><td>{{ g.label }}</td><td class="num">{{ g.qty|floatformat:2 }}</td><td>{{ g.unit }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if hardware %}
+<div class="card">
+  <h2>إكسسوارات</h2>
+  <table class="table">
+    <thead><tr><th>البند</th><th>الكمية</th><th>الوحدة</th></tr></thead>
+    <tbody>
+    {% for h in hardware %}
+      <tr><td>{{ h.label }}</td><td class="num">{{ h.qty|floatformat:0 }}</td><td>{{ h.unit }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+{% if panel_groups %}
+<div class="card">
+  <h2>ألواح (مطابخ)</h2>
+  <table class="table">
+    <thead><tr><th>الخامة</th><th>ألواح جديدة</th><th>مشترى</th><th>بواقي تتحفظ</th></tr></thead>
+    <tbody>
+    {% for g in panel_groups %}
+      <tr>
+        <td>{{ g.material.name }}</td>
+        <td class="num"><b>{{ g.sheets|length }}</b></td>
+        <td class="num">{{ g.bought_m2 }} م²</td>
+        <td class="num">{{ g.leftover_m2 }} م²</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if offcuts_used %}
+    <p class="help">اتستخدم {{ offcuts_used|length }} بقية من المخزون قبل شراء ألواح جديدة.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+{% if not profiles and not bar_materials and not glass and not panel_groups %}
+<div class="card"><p class="sub">مفيش خامات في المشروع ده لسه.</p></div>
+{% endif %}
+{% endblock %}

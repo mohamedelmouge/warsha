@@ -173,6 +173,9 @@ class Command(BaseCommand):
             Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك مطبخ UPVC",
                                 width_mm=1000, height_mm=1000, qty=1, opening="casement", leaf_count=1,
                                 system=system, glass_material=glass_double)
+            Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك سحاب UPVC درفتين",
+                                width_mm=1800, height_mm=1500, qty=1, opening="sliding", leaf_count=2,
+                                system=system, glass_material=glass_double)
             Item.objects.create(project=project, kind=Item.KIND_WINDOW, name="شباك صالة UPVC (ثابت + ضلفة)",
                                 width_mm=1200, height_mm=1500, qty=1, opening="casement",
                                 panes_cols=2, fixed_panes=1, system=system, glass_material=glass_double)

@@ -14,6 +14,7 @@
     <a class="btn" href="{% url 'project_edit' project.pk %}">تعديل المشروع</a>
     <a class="btn btn-primary" href="{% url 'item_create' project.pk %}">قطعة جديدة</a>
     <a class="btn" href="{% url 'project_cutlist' project.pk %}">قائمة القص</a>
+      <a class="btn" href="{% url 'project_purchase_order' project.pk %}">طلبية مشتريات</a>
     {% if project.invoices.count %}
       <a class="btn btn-green" href="{% url 'invoice_detail' project.invoices.first.pk %}">الفاتورة {{ project.invoices.first.number }}</a>
     {% else %}

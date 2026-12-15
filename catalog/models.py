@@ -180,6 +180,9 @@ class ProfileSystem(models.Model):
     glass_fixed_deduction_mm = models.PositiveSmallIntegerField("خصم الزجاج الثابت (مم)", default=10)
     bead_sash_deduction_mm = models.PositiveSmallIntegerField("خصم بيد الضلفة (مم)", default=76)
     steel_setback_mm = models.PositiveSmallIntegerField("رجوع حديد التسليح (مم)", default=100)
+    sliding_sash_width_deduction_mm = models.PositiveSmallIntegerField("تخصيم عرض الدرفة في السحاب (مم)", default=70)
+    sliding_sash_height_deduction_mm = models.PositiveSmallIntegerField("تخصيم ارتفاع الدرفة في السحاب (مم)", default=60)
+    interlock_overlap_mm = models.PositiveSmallIntegerField("التداخل عند قائم التشابك (مم)", default=50)
     steel_required = models.BooleanField("بيستخدم حديد تسليح", default=True)
     steel_material = models.ForeignKey("Material", null=True, blank=True, on_delete=models.SET_NULL,
                                        related_name="+", verbose_name="حديد التسليح",

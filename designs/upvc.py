@@ -36,7 +36,7 @@ PROFILE_LABELS = {
 }
 
 # أنواع الفتح اللي المحسوب بالتفصيل دلوقتي
-SUPPORTED_OPENINGS = ("fixed", "casement", "tilt_turn", "door")
+SUPPORTED_OPENINGS = ("fixed", "casement", "tilt_turn", "door", "sliding")
 
 
 @dataclass(frozen=True)
@@ -55,6 +55,10 @@ class SystemRules:
     bead_sash_deduction_mm: int = 76
     steel_setback_mm: int = 100
     steel_required: bool = True
+    # السحاب: تخصيم عرض/ارتفاع الدرفة والتداخل عند قائم التشابك
+    sliding_sash_width_deduction_mm: int = 70
+    sliding_sash_height_deduction_mm: int = 60
+    interlock_overlap_mm: int = 50
 
     @property
     def weld_allowance_mm(self):
@@ -145,6 +149,7 @@ def layout(
     cols: int = 1,
     rows: int = 1,
     fixed_panes: int = 0,
+    leaves: int = 2,
 ) -> Layout:
     """يرجع القطع والزجاج لنافذة/باب UPVC واحد.
 
@@ -163,6 +168,33 @@ def layout(
 
     cols = max(1, int(cols))
     rows = max(1, int(rows))
+
+    # ===== السحاب: التخصيمة بتتحسب من مقاس الحلق على عدد الدرف =====
+    if opening == "sliding":
+        leaves = max(2, int(leaves or 2))
+        _add(lay.pieces, FRAME, "حلق أفقي", w, 2, rules, welded=True, steel=True)
+        _add(lay.pieces, FRAME, "حلق رأسي", h, 2, rules, welded=True, steel=True)
+        # مجرى علوي وسفلي بعرض الحلق
+        _add(lay.pieces, MULLION, "مجرى علوي", w, 1, rules, steel=True)
+        _add(lay.pieces, MULLION, "مجرى سفلي", w, 1, rules, steel=True)
+        interlock_points = leaves - 1
+        sash_w = (w - rules.sliding_sash_width_deduction_mm
+                  + interlock_points * rules.interlock_overlap_mm) / leaves
+        sash_h = h - rules.sliding_sash_height_deduction_mm
+        if sash_w < 200 or sash_h < 200:
+            lay.warnings.append("عدد الدرف كبير على المقاس: الدرفة أقل من 200 مم.")
+        for idx in range(1, leaves + 1):
+            sw, sh = int(sash_w), int(sash_h)
+            _add(lay.pieces, SASH, f"درفة {idx} أفقية", sw, 2, rules, welded=True, steel=True)
+            _add(lay.pieces, SASH, f"درفة {idx} رأسية", sh, 2, rules, welded=True, steel=True)
+            glass_w = sw - rules.glass_sash_deduction_mm
+            glass_h = sh - rules.glass_sash_deduction_mm
+            lay.panes.append(Pane(f"زجاج درفة {idx}", glass_w, glass_h, opens=True))
+            bead_w = sw - rules.bead_sash_deduction_mm
+            bead_h = sh - rules.bead_sash_deduction_mm
+            _add(lay.pieces, BEAD, f"بيد درفة {idx} أفقي", bead_w, 2, rules)
+            _add(lay.pieces, BEAD, f"بيد درفة {idx} رأسي", bead_h, 2, rules)
+        return lay
 
     # الإطار: قطعتين بالعرض وقطعتين بالارتفاع، متلحومة
     _add(lay.pieces, FRAME, "إطار أفقي", w, 2, rules, welded=True, steel=True)
@@ -244,6 +276,10 @@ def _hw_lines(hw, opening, kind, sash_count, calc):
     elif opening == "tilt_turn":
         out = [line("hinge", 2 * sash_count), line("handle", sash_count),
                line("espag", sash_count), line("tilt_gear", sash_count)]
+    elif opening == "sliding":
+        out = [line("roller", 2 * sash_count), line("handle", sash_count)]
+        if kind == "door":
+            out.append(line("lock", sash_count))
     elif opening == "casement":
         out = [line("hinge", 2 * sash_count), line("handle", sash_count),
                line("espag", sash_count)]

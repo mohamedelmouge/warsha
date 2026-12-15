@@ -367,10 +367,14 @@ def upvc_calc_from_item(item):
         bead_sash_deduction_mm=system.bead_sash_deduction_mm,
         steel_setback_mm=system.steel_setback_mm,
         steel_required=system.steel_required,
+        sliding_sash_width_deduction_mm=system.sliding_sash_width_deduction_mm,
+        sliding_sash_height_deduction_mm=system.sliding_sash_height_deduction_mm,
+        interlock_overlap_mm=system.interlock_overlap_mm,
     )
     lay = upvc.layout(
         rules, item.width_mm, item.height_mm, item.opening or "fixed",
         cols=item.panes_cols, rows=item.panes_rows, fixed_panes=item.fixed_panes,
+        leaves=item.leaf_count or 2,
     )
 
     profiles = {}

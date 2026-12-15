@@ -182,7 +182,7 @@ def plan_project(project):
                 )
 
     plan = ProjectPlan()
-    if not panel_pieces and not bar_pieces:
+    if not panel_pieces and not bar_pieces and not profile_pieces:
         return plan
 
     materials = {m.pk: m for m in Material.objects.filter(
