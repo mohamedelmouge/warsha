@@ -3,23 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>الدخول التجريبي مقفول — {{ shop.shop_name }}</title>
+<title>{% if problem %}الدخول التجريبي مش شغال{% else %}الدخول التجريبي مقفول{% endif %} — {{ shop.shop_name }}</title>
 <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
 <div style="max-width:620px;margin:7vh auto;padding:0 16px">
   <div class="card">
+    {% if problem %}
+    <h1>الدخول التجريبي مش شغال</h1>
+    <p class="sub">{{ problem|safe }}</p>
+    {% if detail %}<p class="help">تفاصيل: <code>{{ detail }}</code></p>{% endif %}
+    {% else %}
     <h1>الدخول التجريبي مقفول</h1>
     <p class="sub">
       إنت شغّال بإعدادات الإنتاج، وهي الافتراضية في البرنامج عشان الأمان.
       الدخول التجريبي مقفول فيها، فـ <code>/demo/</code> مش بيدخّلك على أي حساب.
     </p>
+    {% endif %}
 
     <p class="help">
       الحالة الحالية: <code>DEBUG = {{ debug_on|yesno:"مفتوح,مقفول" }}</code> ·
       <code>ALLOW_DEMO_LOGIN = {{ flag_on|yesno:"مفتوح,مقفول" }}</code>
     </p>
 
+    {% if not debug_on or not flag_on %}
     <h2 style="margin-top:18px">عشان تجرب على جهازك</h2>
     <p class="sub">شغّل البرنامج بإعدادات التطوير، هي اللي بتفتح DEBUG والدخول التجريبي:</p>
     <ul class="help" style="line-height:2">
@@ -31,6 +38,7 @@
       وبعدها افتح <code>http://127.0.0.1:8000/demo/</code>.
       ولو مش عايز الدخول التجريبي، اعمل حساب وادخل من صفحة الدخول.
     </p>
+    {% endif %}
 
     <p class="help">
       متفتحش الدخول التجريبي على سيرفر منشور: أي حد يعرف العنوان هيدخل بحساب مدير.

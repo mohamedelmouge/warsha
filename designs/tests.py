@@ -263,6 +263,85 @@ class DemoLoginTests(TestCase):
         self.assertTrue(User.objects.filter(username="demo").exists())
 
 
+    def test_demo_login_lands_on_a_page_that_says_you_are_demo(self):
+        from django.test import override_settings
+
+        with override_settings(ALLOW_DEMO_LOGIN=True, DEBUG=True):
+            response = self.client.get("/demo/", follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.redirect_chain[-1][0], "/")
+        self.assertEqual(response.wsgi_request.user.username, "demo")
+        self.assertContains(response, "حساب تجريبي")
+        # التنبيه بيفضل ظاهر في كل الصفحات، مش رسالة مرة واحدة
+        page = self.client.get("/projects/")
+        self.assertEqual(page.status_code, 200)
+        self.assertContains(page, 'class="demo-banner"')
+        self.assertContains(page, "حساب تجريبي")
+
+    def test_demo_login_explains_a_database_that_is_not_ready(self):
+        from unittest import mock
+
+        from django.db import OperationalError
+        from django.test import override_settings
+
+        with override_settings(ALLOW_DEMO_LOGIN=True, DEBUG=True):
+            with mock.patch(
+                "designs.views.User.objects.get_or_create",
+                side_effect=OperationalError("no such table: auth_user"),
+            ):
+                response = self.client.get("/demo/")
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "الدخول التجريبي مش شغال")
+        self.assertContains(response, "migrate")
+
+
+class DevScriptsTests(TestCase):
+    """سكربتات التشغيل لازم تمنع الغلطة اللي بتخلي /demo/ ميدخّلش."""
+
+    def setUp(self):
+        from django.conf import settings as dj_settings
+
+        self.base = str(dj_settings.BASE_DIR)
+
+    def test_run_dev_sh_refuses_to_run_without_a_command(self):
+        import subprocess
+
+        out = subprocess.run(["bash", "run_dev.sh"], cwd=self.base, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("run_dev.sh runserver", out.stdout)
+
+    def test_run_dev_bat_refuses_to_run_without_a_command(self):
+        with open(f"{self.base}/run_dev.bat", encoding="utf-8") as fh:
+            bat = fh.read()
+        self.assertIn('if "%~1"==""', bat)
+        self.assertIn("run_dev.bat runserver", bat)
+
+    def test_manage_py_warns_when_runserver_uses_production_settings(self):
+        import os
+        import subprocess
+        import sys
+
+        env = {
+            **os.environ,
+            "DJANGO_SETTINGS_MODULE": "joinery.settings",
+            "DJANGO_SECRET_KEY": "x" * 50,
+            "DJANGO_ALLOWED_HOSTS": "127.0.0.1",
+            "DJANGO_DEBUG": "0",
+        }
+        prod = subprocess.run(
+            [sys.executable, "manage.py", "runserver", "--help"],
+            cwd=self.base, capture_output=True, text=True, env=env, timeout=60,
+        )
+        self.assertIn("Production settings are active", prod.stdout)
+
+        env["DJANGO_SETTINGS_MODULE"] = "joinery.settings_dev"
+        dev = subprocess.run(
+            [sys.executable, "manage.py", "runserver", "--help"],
+            cwd=self.base, capture_output=True, text=True, env=env, timeout=60,
+        )
+        self.assertNotIn("Production settings are active", dev.stdout)
+
+
 class BarCuttingTests(TestCase):
     def test_kerf_best_fit_and_reusable_leftovers(self):
         from designs.bars import BarPiece, cut_bars

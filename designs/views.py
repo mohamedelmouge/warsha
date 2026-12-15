@@ -6,6 +6,7 @@ from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from catalog.models import Material, ProductTemplate
 
@@ -239,11 +240,38 @@ def demo_login(request):
             "debug_on": settings.DEBUG,
             "flag_on": flag_on,
         }, status=200)
-    user, created = User.objects.get_or_create(
-        username="demo", defaults={"is_staff": True, "is_superuser": True}
-    )
-    if created:
-        user.set_password("demo12345")
-        user.save()
-    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
-    return redirect(request.GET.get("next") or "dashboard")
+
+    # أي فشل في الدخول التجريبي بيتشرح في نفس الصفحة، مفيش تحويل صامت.
+    from django.db import DatabaseError
+
+    try:
+        user, created = User.objects.get_or_create(
+            username="demo", defaults={"is_staff": True, "is_superuser": True}
+        )
+        if created:
+            user.set_password("demo12345")
+            user.save()
+        login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    except DatabaseError as exc:
+        return render(request, "registration/demo_off.html", {
+            "debug_on": settings.DEBUG,
+            "flag_on": flag_on,
+            "problem": "قاعدة البيانات مش متجهزة (الجداول ناقصة). شغّل "
+                       "<code>run_dev.bat migrate</code> (أو <code>./run_dev.sh migrate</code>) "
+                       "وبعدها ارجع للينك ده.",
+            "detail": exc.__class__.__name__,
+        }, status=200)
+    except Exception as exc:  # noqa: BLE001 - الدخول التجريبي مساعد، نشرح بدل ما نقع
+        return render(request, "registration/demo_off.html", {
+            "debug_on": settings.DEBUG,
+            "flag_on": flag_on,
+            "problem": "الدخول التجريبي فشل قبل ما يكمّل.",
+            "detail": f"{exc.__class__.__name__}: {exc}",
+        }, status=200)
+
+    next_url = request.GET.get("next")
+    if next_url and not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_url = None
+    return redirect(next_url or "dashboard")

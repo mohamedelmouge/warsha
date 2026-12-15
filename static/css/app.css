@@ -110,3 +110,14 @@ code {
   unicode-bidi: embed;
   display: inline-block;
 }
+
+/* تنبيه إن الحساب تجريبي */
+.demo-banner {
+  background: #fdf3d8;
+  border: 1px solid #e6cf95;
+  color: #6b5320;
+  border-radius: 8px;
+  padding: 9px 14px;
+  margin-bottom: 14px;
+  font-size: 14px;
+}

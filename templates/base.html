@@ -25,6 +25,11 @@
     </div>
   </aside>
   <main class="main">
+    {% if user.is_authenticated and user.username == 'demo' %}
+      <div class="demo-banner">
+        إنت داخل بحساب تجريبي (<b>demo</b>) — كل اللي هنا بيانات تجريبية للعرض، مش شغل حقيقي.
+      </div>
+    {% endif %}
     {% if messages %}
       <ul class="messages">
         {% for message in messages %}<li class="{{ message.tags }}">{{ message }}</li>{% endfor %}
