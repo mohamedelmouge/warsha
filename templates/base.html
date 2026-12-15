@@ -7,23 +7,36 @@
 <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body>
+<input type="checkbox" id="nav-toggle" class="nav-toggle">
 <div class="layout">
   <aside class="sidebar">
+    <div class="topbar">
+      <label for="nav-toggle" class="nav-btn" title="القائمة" aria-label="افتح القائمة">
+        <span class="nav-bars" aria-hidden="true"></span>
+      </label>
+      <span class="topbar-title">{{ shop.shop_name }}</span>
+      {% if user.is_authenticated %}<span class="topbar-user">{{ user.username }}</span>{% endif %}
+    </div>
+
     <div class="brand">{{ shop.shop_name }}<small>تصميم أبواب وشبابيك ومطابخ + فاتورة</small></div>
-    <nav>
-      <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">الرئيسية</a>
-      <a href="{% url 'project_list' %}" class="{% if 'project' in request.resolver_match.url_name %}active{% endif %}">المشاريع</a>
-      <a href="{% url 'customer_list' %}" class="{% if 'customer' in request.resolver_match.url_name %}active{% endif %}">العملاء</a>
-      <a href="{% url 'invoice_list' %}">الفواتير</a>
-      <a href="{% url 'catalog_home' %}">الخامات والأسعار</a>
-      <a href="{% url 'shop_settings' %}">إعدادات الورشة</a>
+
+    <nav class="nav" aria-label="أقسام البرنامج">
+      <a href="{% url 'dashboard' %}"{% if nav_section == 'dashboard' %} class="active" aria-current="page"{% endif %}>الرئيسية</a>
+      <a href="{% url 'project_list' %}"{% if nav_section == 'projects' %} class="active" aria-current="page"{% endif %}>المشاريع</a>
+      <a href="{% url 'customer_list' %}"{% if nav_section == 'customers' %} class="active" aria-current="page"{% endif %}>العملاء</a>
+      <a href="{% url 'invoice_list' %}"{% if nav_section == 'invoices' %} class="active" aria-current="page"{% endif %}>الفواتير</a>
+      <a href="{% url 'catalog_home' %}"{% if nav_section == 'catalog' %} class="active" aria-current="page"{% endif %}>الخامات والأسعار</a>
+      <a href="{% url 'shop_settings' %}"{% if nav_section == 'settings' %} class="active" aria-current="page"{% endif %}>إعدادات الورشة</a>
     </nav>
+
     <div class="foot">
       {% if user.is_authenticated %}
-        {{ user.username }} · <a href="{% url 'logout' %}" style="color:#c9b9a2">خروج</a>
+        <span>{{ user.username }}</span>
+        <a href="{% url 'logout' %}">خروج</a>
       {% endif %}
     </div>
   </aside>
+
   <main class="main">
     {% if user.is_authenticated and user.username == 'demo' %}
       <div class="demo-banner">

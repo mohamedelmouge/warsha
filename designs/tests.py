@@ -295,6 +295,51 @@ class DemoLoginTests(TestCase):
         self.assertContains(response, "migrate")
 
 
+class NavigationTests(TestCase):
+    """القائمة: القسم النشط والوصول من الموبايل."""
+
+    def setUp(self):
+        from django.contrib.auth.models import User
+
+        self.user = User.objects.create_user("nav", password="x")
+        self.client.force_login(self.user)
+
+    def test_each_page_marks_its_own_section(self):
+        from designs.context import nav
+        from django.test import RequestFactory
+
+        factory = RequestFactory()
+
+        def section(url_name):
+            request = factory.get("/")
+            request.resolver_match = type("M", (), {"url_name": url_name})()
+            return nav(request)["nav_section"]
+
+        self.assertEqual(section("dashboard"), "dashboard")
+        self.assertEqual(section("project_detail"), "projects")
+        self.assertEqual(section("item_detail"), "projects")
+        self.assertEqual(section("customer_list"), "customers")
+        self.assertEqual(section("invoice_list"), "invoices")
+        self.assertEqual(section("catalog_home"), "catalog")
+        self.assertEqual(section("offcut_create"), "catalog")
+        self.assertEqual(section("shop_settings"), "settings")
+        self.assertEqual(section("login"), "")
+
+    def test_active_link_is_marked_once_and_accessible(self):
+        response = self.client.get(reverse("catalog_home"))
+        html = response.content.decode()
+        self.assertEqual(html.count('aria-current="page"'), 1)
+        self.assertEqual(html.count('class="active"'), 1)
+        self.assertIn(">الخامات والأسعار</a>", html.replace(' class="active" aria-current="page"', ""))
+
+    def test_mobile_menu_toggle_exists_before_the_sidebar(self):
+        response = self.client.get(reverse("dashboard"))
+        html = response.content.decode()
+        self.assertIn('id="nav-toggle"', html)
+        self.assertLess(html.index('id="nav-toggle"'), html.index('class="sidebar"'))
+        self.assertIn('for="nav-toggle"', html)
+
+
 class DevScriptsTests(TestCase):
     """سكربتات التشغيل لازم تمنع الغلطة اللي بتخلي /demo/ ميدخّلش."""
 

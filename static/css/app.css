@@ -21,18 +21,78 @@ body {
 }
 a { color: var(--accent-dark); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.layout { display: flex; min-height: 100vh; }
+.layout { display: flex; min-height: 100vh; align-items: stretch; }
+
+/* ===== القائمة الجانبية ===== */
+.nav-toggle { position: absolute; opacity: 0; pointer-events: none; }
 .sidebar {
-  width: 226px; background: #2b2520; color: #f0e7da; padding: 18px 14px; flex: 0 0 226px;
+  width: 236px; flex: 0 0 236px; background: #2b2520; color: #f0e7da;
+  padding: 22px 14px 18px; display: flex; flex-direction: column; gap: 4px;
+  position: sticky; top: 0; height: 100vh; overflow-y: auto;
 }
-.sidebar .brand { font-size: 19px; font-weight: 700; margin-bottom: 4px; }
-.sidebar .brand small { display: block; font-size: 12px; color: #b9a992; font-weight: 400; }
-.sidebar nav { margin-top: 22px; display: flex; flex-direction: column; gap: 4px; }
-.sidebar nav a { color: #e8ddcc; padding: 9px 12px; border-radius: 8px; font-size: 15px; }
-.sidebar nav a:hover { background: #3b332b; text-decoration: none; }
-.sidebar nav a.active { background: var(--accent); color: #fff; }
-.sidebar .foot { margin-top: 26px; font-size: 12px; color: #a2947f; }
-.main { flex: 1; padding: 26px 30px 60px; max-width: 1200px; }
+.sidebar .topbar { display: none; }
+.sidebar .brand { font-size: 19px; font-weight: 700; margin: 0 8px 2px; line-height: 1.35; }
+.sidebar .brand small { display: block; font-size: 12px; color: #b9a992; font-weight: 400; margin-top: 2px; }
+.sidebar .nav { margin-top: 20px; display: flex; flex-direction: column; gap: 2px; }
+.sidebar .nav a {
+  color: #e8ddcc; padding: 10px 12px; border-radius: 8px; font-size: 15px;
+  display: block; border-right: 3px solid transparent; transition: background .15s, color .15s;
+}
+.sidebar .nav a:hover { background: #3b332b; color: #fff; text-decoration: none; }
+.sidebar .nav a:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.sidebar .nav a.active {
+  background: var(--accent); color: #fff; font-weight: 600; border-right-color: var(--gold);
+}
+.sidebar .foot {
+  margin-top: auto; padding: 14px 10px 0; font-size: 12px; color: #a2947f;
+  display: flex; gap: 8px; align-items: center; justify-content: space-between;
+  border-top: 1px solid #3b332b;
+}
+.sidebar .foot a { color: #c9b9a2; }
+
+.main { flex: 1; min-width: 0; padding: 26px 30px 60px; max-width: 1200px; }
+
+/* ===== الموبايل: شريط علوي وقائمة تفتح وتقفل ===== */
+@media (max-width: 900px) {
+  .layout { flex-direction: column; }
+  .sidebar {
+    width: 100%; flex: none; height: auto; position: sticky; top: 0; z-index: 20;
+    padding: 0; gap: 0; overflow: visible; border-bottom: 1px solid #3b332b;
+  }
+  .sidebar .topbar {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  }
+  .nav-btn {
+    width: 40px; height: 40px; border-radius: 8px; background: #3b332b; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+  }
+  .nav-btn:hover { background: #4a4036; }
+  .nav-bars, .nav-bars::before, .nav-bars::after {
+    display: block; width: 18px; height: 2px; background: #f0e7da; border-radius: 2px; position: relative;
+  }
+  .nav-bars::before, .nav-bars::after { content: ""; position: absolute; right: 0; }
+  .nav-bars::before { top: -6px; }
+  .nav-bars::after { top: 6px; }
+  .topbar-title { font-size: 16px; font-weight: 700; color: #f0e7da; }
+  .topbar-user { margin-right: auto; font-size: 12px; color: #b9a992; }
+  .sidebar .brand { display: none; }
+  .sidebar .nav { display: none; margin: 0; padding: 0 10px 8px; gap: 2px; }
+  .sidebar .nav a { padding: 12px 12px; font-size: 16px; }
+  .sidebar .foot { display: none; }
+  .nav-toggle:checked ~ .layout .sidebar .nav { display: flex; }
+  .nav-toggle:checked ~ .layout .sidebar .foot { display: flex; margin: 0 10px 10px; padding-top: 10px; }
+  .main { padding: 16px 14px 44px; max-width: none; }
+  .card { overflow-x: auto; }
+  /* الجداول تتسحب أفقيًا بدل ما تتكسر */
+  table.table { min-width: 620px; }
+  .drawing { max-height: none; }
+  h1 { font-size: 21px; }
+  /* زر القائمة يتحوّل X وهي مفتوحة */
+  .nav-toggle:checked ~ .layout .nav-bars { background: transparent; }
+  .nav-toggle:checked ~ .layout .nav-bars::before { top: 0; transform: rotate(45deg); }
+  .nav-toggle:checked ~ .layout .nav-bars::after { top: 0; transform: rotate(-45deg); }
+}
+
 h1 { font-size: 25px; margin: 0 0 4px; }
 h2 { font-size: 19px; margin: 26px 0 10px; }
 h3 { font-size: 16px; margin: 18px 0 8px; }
