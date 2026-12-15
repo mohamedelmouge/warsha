@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
 
@@ -7,6 +8,32 @@ from catalog.models import Hardware, Material, ShopSettings
 from designs.calc import Mat, Spec, calculate
 from designs.nesting import Piece, nest, summary
 from designs.models import Customer, Item, Project
+
+
+def upvc_rules(**overrides):
+    """أرقام التخصيمة المنشورة لسلسلة 60 مم (بتتغذّى من الداتا بيز في التطبيق)."""
+    from designs.upvc import SystemRules
+
+    values = dict(name="UPVC 60", depth_mm=60, bar_length_mm=6000, weld_mm=3, frame_sightline_mm=50,
+                  mullion_mm=64, sash_overlap_mm=16, glass_sash_deduction_mm=86,
+                  glass_fixed_deduction_mm=10, bead_sash_deduction_mm=76, steel_setback_mm=100,
+                  steel_required=True, sliding_sash_width_deduction_mm=70,
+                  sliding_sash_height_deduction_mm=60, interlock_overlap_mm=50)
+    values.update(overrides)
+    return SystemRules(**values)
+
+
+def alu_rules(**overrides):
+    """تخصيمة جومبو المنشورة (مفيش لحام، والتسعير بالكيلو)."""
+    from designs.alu import AluRules
+
+    values = dict(name="جومبو", depth_mm=90, bar_length_mm=6000, frame_sightline_mm=43, track_mm=45,
+                  mullion_mm=50, sash_overlap_mm=24, glass_sash_deduction_mm=80,
+                  glass_fixed_deduction_mm=20, bead_sash_deduction_mm=70,
+                  sliding_sash_width_deduction_mm=60, sliding_sash_height_deduction_mm=40,
+                  interlock_overlap_mm=45, corner_cleats_per_corner=1)
+    values.update(overrides)
+    return AluRules(**values)
 
 
 def window_spec(**kwargs):
@@ -391,9 +418,9 @@ class UpvcLayoutTests(SimpleTestCase):
     """قواعد قص UPVC لازم تطابق مثال منشور لسلسلة 60 مم."""
 
     def _lay(self):
-        from designs.upvc import SystemRules, layout
+        from designs.upvc import layout
 
-        return layout(SystemRules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
+        return layout(upvc_rules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
 
     def _cuts(self, lay, kind):
         return {(p.label, p.length_mm, p.qty) for p in lay.pieces if p.kind == kind and not p.steel}
@@ -426,17 +453,17 @@ class UpvcLayoutTests(SimpleTestCase):
     def test_profile_metres_exclude_steel(self):
         from decimal import Decimal as D
 
-        from designs.upvc import FRAME, SystemRules, layout
+        from designs.upvc import FRAME, layout
 
-        lay = layout(SystemRules(), 1800, 1500, opening="sliding", leaves=2)
+        lay = layout(upvc_rules(), 1800, 1500, opening="sliding", leaves=2)
         # الحلق: (1806 + 1506) × 2 = 6.624 م.ط — من غير حديد التسليح
         self.assertEqual(lay.metres(FRAME), D("6.624"))
         self.assertGreater(lay.steel_metres(), D("0"))
 
     def test_fixed_window_has_no_sash(self):
-        from designs.upvc import SystemRules, layout
+        from designs.upvc import layout
 
-        lay = layout(SystemRules(), 1000, 1000, opening="fixed")
+        lay = layout(upvc_rules(), 1000, 1000, opening="fixed")
         self.assertEqual(lay.sashes, [])
         self.assertEqual(lay.metres("sash"), 0)
         self.assertGreater(lay.metres("bead"), 0)
@@ -446,15 +473,7 @@ class UpvcSlidingTests(SimpleTestCase):
     """تخصيمة السحاب: نفس مثال منشور (180×150 درفتين) لازم يطلع 89×144 والزجاج 80×135."""
 
     def _rules(self):
-        from designs.upvc import SystemRules
-
-        return SystemRules(
-            sliding_sash_width_deduction_mm=70,
-            sliding_sash_height_deduction_mm=60,
-            interlock_overlap_mm=50,
-            glass_sash_deduction_mm=90,
-            bead_sash_deduction_mm=80,
-        )
+        return upvc_rules(glass_sash_deduction_mm=90, bead_sash_deduction_mm=80)
 
     def test_sliding_sash_and_glass_sizes(self):
         from designs.upvc import layout
@@ -501,7 +520,7 @@ class PurchaseOrderTests(TestCase):
     def setUp(self):
         from decimal import Decimal as D
 
-        from catalog.models import Material, Profile, ProfileSystem
+        from catalog.models import CutRule, Material, Profile, ProfileSystem
         from designs.models import Customer, Item, Project
 
         ShopSettings.get()
@@ -511,6 +530,13 @@ class PurchaseOrderTests(TestCase):
         for kind, name, price in (("frame", "إطار", "95"), ("sash", "ضلفة", "110"),
                                   ("mullion", "قائم", "120"), ("bead", "بيد", "25")):
             Profile.objects.create(system=system, kind=kind, name=name, price_per_m=D(price))
+        for product_type in ("fixed", "casement", "tilt_turn", "door", "sliding"):
+            CutRule.objects.create(upvc_system=system, product_type=product_type, family="upvc",
+                                   weld_mm=D("3"), frame_sightline_mm=50, mullion_mm=64,
+                                   sash_overlap_mm=16, glass_sash_deduction_mm=86,
+                                   glass_fixed_deduction_mm=10, bead_sash_deduction_mm=76,
+                                   steel_setback_mm=100, sliding_sash_width_deduction_mm=70,
+                                   sliding_sash_height_deduction_mm=60, interlock_overlap_mm=50)
         customer = Customer.objects.create(name="عميل")
         self.project = Project.objects.create(customer=customer, title="مشروع شراء")
         Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="شباك",
@@ -563,9 +589,9 @@ class UpvcPriceTests(SimpleTestCase):
         )
 
     def test_price_has_every_upvc_cost_line(self):
-        from designs.upvc import SystemRules, layout, price
+        from designs.upvc import layout, price
 
-        lay = layout(SystemRules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
+        lay = layout(upvc_rules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
         calc = price(lay, self._prices(), kind="window")
         labels = " | ".join(line.label for line in calc.cost_lines)
         for expected in ("قطاع إطار", "قطاع ضلفة", "قطاع قائم/عارضة", "بيد زجاج",
@@ -577,9 +603,9 @@ class UpvcPriceTests(SimpleTestCase):
     def test_price_per_m2_is_in_the_egyptian_market_band(self):
         from decimal import Decimal as D
 
-        from designs.upvc import SystemRules, layout, price
+        from designs.upvc import layout, price
 
-        lay = layout(SystemRules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
+        lay = layout(upvc_rules(), 1200, 1500, opening="casement", cols=2, fixed_panes=1)
         calc = price(lay, self._prices(), kind="window")
         per_m2 = calc.unit_price / lay.area_m2
         # نطاق السوق المصري 2025: 2000-6000 جنيه/م² (بيختلف بنوع القطاع والزجاج)
@@ -587,22 +613,22 @@ class UpvcPriceTests(SimpleTestCase):
         self.assertLess(per_m2, D("6000"))
 
     def test_missing_hardware_role_is_a_warning_not_a_silent_zero(self):
-        from designs.upvc import SystemRules, layout, price
+        from designs.upvc import layout, price
 
         prices = self._prices()
         prices.hardware.pop("espag")
-        lay = layout(SystemRules(), 1000, 1000, opening="casement")
+        lay = layout(upvc_rules(), 1000, 1000, opening="casement")
         calc = price(lay, prices, kind="window")
         self.assertTrue(any("espag" in w for w in calc.warnings))
 
     def test_missing_steel_price_is_a_warning_not_a_zero(self):
         from decimal import Decimal as D
 
-        from designs.upvc import Prices, SystemRules, layout, price
+        from designs.upvc import Prices, layout, price
 
         prices = self._prices()
         prices.steel = None
-        lay = layout(SystemRules(), 1000, 1000, opening="fixed")
+        lay = layout(upvc_rules(), 1000, 1000, opening="fixed")
         calc = price(lay, prices)
         self.assertTrue(any("حديد" in w for w in calc.warnings))
 
@@ -910,3 +936,422 @@ class CutlistViewTests(TestCase):
         before = Offcut.objects.count()
         self.client.post(reverse("project_leftovers_to_stock", args=[project.pk]))
         self.assertGreater(Offcut.objects.count(), before)
+
+
+class AluLayoutTests(SimpleTestCase):
+    """تخصيمة الألوميتال: مفيش لحام، فالطول النهائي هو طول القص."""
+
+    def _rules(self):
+        return alu_rules()
+
+    def _cuts(self, lay, kind):
+        return {(p.label, p.length_mm, p.qty) for p in lay.pieces if p.kind == kind}
+
+    def test_cut_lengths_equal_finished_lengths(self):
+        from designs.alu import layout
+
+        lay = layout(self._rules(), 1800, 1400, opening="sliding", leaves=2)
+        cuts = self._cuts(lay, "frame")
+        self.assertIn(("حلق أفقي", 1800, 2), cuts)
+        self.assertIn(("حلق رأسي", 1400, 2), cuts)
+        self.assertIn(("مجرى علوي", 1800, 1), self._cuts(lay, "track"))
+
+    def test_sliding_sash_and_glass_sizes(self):
+        from designs.alu import layout
+
+        # صف تخصيمة السحاب ليه خصوماته: زجاج 70 وبيد 60
+        lay = layout(alu_rules(glass_sash_deduction_mm=70, bead_sash_deduction_mm=60),
+                     1800, 1400, opening="sliding", leaves=2)
+        self.assertIn(("درفة 1 أفقية", 892, 2), self._cuts(lay, "sash"))
+        self.assertIn(("درفة 1 رأسية", 1360, 1), self._cuts(lay, "sash"))
+        self.assertIn(("تشابك درفة 1", 1360, 1), self._cuts(lay, "interlock"))
+        self.assertEqual([(p.width_mm, p.height_mm) for p in lay.panes], [(822, 1290), (822, 1290)])
+
+    def test_hinged_door_sash_is_bigger_than_the_opening(self):
+        from designs.alu import layout
+
+        lay = layout(self._rules(), 900, 2100, opening="door", leaves=1)
+        self.assertIn(("درفة 1 أفقية", 838, 2), self._cuts(lay, "sash"))
+        self.assertIn(("درفة 1 رأسية", 2038, 2), self._cuts(lay, "sash"))
+        self.assertEqual([(p.width_mm, p.height_mm) for p in lay.panes], [(758, 1958)])
+
+    def test_fixed_window_has_glass_and_bead_only(self):
+        from designs.alu import layout
+
+        lay = layout(self._rules(), 1000, 1000, opening="fixed")
+        self.assertEqual(lay.sashes, [])
+        self.assertEqual(lay.metres("sash"), 0)
+        self.assertEqual([(p.width_mm, p.height_mm) for p in lay.panes], [(894, 894)])
+
+    def test_small_opening_warns_instead_of_negative_cuts(self):
+        from designs.alu import layout
+
+        lay = layout(self._rules(), 60, 60, opening="sliding")
+        self.assertTrue(lay.warnings)
+        self.assertEqual(lay.pieces, [])
+
+
+class AluPriceTests(SimpleTestCase):
+    def _prices(self):
+        from decimal import Decimal as D
+
+        from designs.alu import Prices
+        from designs.calc import Hw
+
+        return Prices(
+            profiles={
+                "frame": ("حلق جومبو", D("141.75"), D("1.35")),
+                "sash": ("درفة جومبو", D("115.50"), D("1.10")),
+                "track": ("مجرى", D("194.25"), D("1.85")),
+                "interlock": ("تشابك", D("131.25"), D("1.25")),
+                "bead": ("بيد", D("33.60"), D("0.32")),
+            },
+            glass=("زجاج 6 مم", D("380")),
+            gaskets={"glazing": ("جوان زجاج", D("9"))},
+            hardware={
+                "corner": Hw("كورنر", D("6"), "pcs", "corner"),
+                "wool": Hw("وول بايل", D("14"), "m", "wool"),
+                "roller": Hw("بكرة", D("60"), "pcs", "roller"),
+                "handle": Hw("مقبض", D("45"), "pcs", "handle"),
+            },
+            labor_rate=D("150"),
+            margin_percent=D("10"),
+        )
+
+    def _rules(self):
+        return alu_rules()
+
+    def test_price_has_every_alu_cost_line(self):
+        from designs.alu import layout, price
+
+        lay = layout(self._rules(), 1800, 1400, opening="sliding", leaves=2)
+        calc = price(lay, self._prices(), kind="window")
+        labels = " | ".join(line.label for line in calc.cost_lines)
+        for expected in ("حلق", "درفة", "مجرى", "قائم تشابك", "بيد زجاج", "زجاج",
+                         "جوان زجاج", "كورنر", "وول بايل", "بكرة", "مقبض", "مصنعية", "هامش ربح"):
+            self.assertIn(expected, labels)
+        self.assertEqual(calc.warnings, [])
+
+    def test_weight_is_reported_for_kilo_pricing(self):
+        from decimal import Decimal as D
+
+        from designs.alu import layout, price
+
+        lay = layout(self._rules(), 1800, 1400, opening="sliding", leaves=2)
+        calc = price(lay, self._prices(), kind="window")
+        self.assertEqual(calc.weight_kg, D("28.47"))
+
+    def test_price_per_m2_is_in_the_egyptian_alu_band(self):
+        from decimal import Decimal as D
+
+        from designs.alu import layout, price
+
+        lay = layout(self._rules(), 1800, 1400, opening="sliding", leaves=2)
+        calc = price(lay, self._prices(), kind="window")
+        per_m2 = calc.unit_price / lay.area_m2
+        self.assertGreater(per_m2, D("1500"))
+        self.assertLess(per_m2, D("4000"))
+
+    def test_missing_profile_price_is_a_warning_not_a_silent_zero(self):
+        from designs.alu import layout, price
+
+        prices = self._prices()
+        prices.profiles.pop("interlock")
+        lay = layout(self._rules(), 1800, 1400, opening="sliding", leaves=2)
+        calc = price(lay, prices, kind="window")
+        self.assertTrue(any("تشابك" in w for w in calc.warnings))
+
+
+class AluKiloPricingTests(TestCase):
+    def test_effective_price_follows_the_supplier_basis(self):
+        from catalog.models import AluProfile, AluSystem
+
+        system = AluSystem.objects.create(name="نظام كيلو", price_basis=AluSystem.PRICE_PER_KG)
+        profile = AluProfile.objects.create(system=system, kind="frame", name="حلق", price_per_m=Decimal("999"),
+                                            weight_kg_per_m=Decimal("1.35"), price_per_kg=Decimal("105"))
+        self.assertEqual(profile.effective_price_per_m, Decimal("141.750"))
+
+        system.price_basis = AluSystem.PRICE_PER_M
+        system.save()
+        profile.refresh_from_db()
+        self.assertEqual(profile.effective_price_per_m, Decimal("999"))
+
+
+class CladdingTests(TestCase):
+    def _spec(self, **kwargs):
+        from designs.calc import Hw, Mat, Spec
+
+        panel = Mat("كلادنج 4 مم", Decimal("487"), "m2", 4, sheet_width_mm=1220, sheet_height_mm=2440)
+        frame = Mat("قطاع كلادنج", Decimal("95"), "m")
+        base = dict(kind="cladding", width_mm=4000, height_mm=3000, panel=panel, frame=frame,
+                    frame_spacing_mm=600, labor_rate=Decimal("150"),
+                    hardware={"rivet": Hw("برشام", Decimal("1.50"), "pcs", "rivet"),
+                              "silicone": Hw("سيلكون", Decimal("12"), "m", "silicone")})
+        base.update(kwargs)
+        return Spec(**base)
+
+    def test_panels_are_cut_from_the_sheet_module(self):
+        calc = calculate(self._spec())
+        self.assertEqual(len(calc.parts), 8)
+        self.assertEqual(round(sum(p.area_m2 for p in calc.parts), 2), 12.00)
+        self.assertEqual(calc.warnings, [])
+
+    def test_subframe_metres_follow_the_spacing(self):
+        calc = calculate(self._spec())
+        line = next(l for l in calc.cost_lines if l.label.startswith("قوائم ألوميتال"))
+        self.assertEqual(line.qty, Decimal("33.00"))
+
+    def test_trim_rivets_and_silicone_are_counted(self):
+        calc = calculate(self._spec())
+        labels = " | ".join(l.label for l in calc.cost_lines)
+        self.assertIn("زاوية ترميم", labels)
+        rivets = next(l for l in calc.cost_lines if l.label.startswith("برشام"))
+        self.assertEqual(rivets.qty, Decimal("96.00"))
+        silicone = next(l for l in calc.cost_lines if l.label.startswith("سيلكون"))
+        self.assertEqual(silicone.qty, Decimal("13.00"))
+
+    def test_missing_panel_is_a_warning(self):
+        calc = calculate(self._spec(panel=None))
+        self.assertTrue(any("لوح كلادنج" in w for w in calc.warnings))
+
+
+class MarginTests(TestCase):
+    """هامش الربح كان بيتطبق على UPVC بس، والمطابخ والكلادنج كانوا بيتحسبوا من غيره."""
+
+    def test_margin_applies_to_kitchen_too(self):
+        from designs.calc import Mat, Spec
+
+        panel = Mat("لوح", Decimal("320"), "m2", 18)
+        base = dict(kind="kitchen_unit", width_mm=600, height_mm=850, depth_mm=600,
+                    doors=2, drawers=0, shelves=1, panel=panel, labor_rate=Decimal("150"))
+        plain = calculate(Spec(**base))
+        with_margin = calculate(Spec(**base, margin_percent=Decimal("10")))
+        line = next(l for l in with_margin.cost_lines if l.label.startswith("هامش ربح"))
+        self.assertEqual(line.total, (plain.unit_price * Decimal("0.10")).quantize(Decimal("0.01")))
+        self.assertGreater(with_margin.unit_price, plain.unit_price)
+
+
+class AluAndCladdingDbTests(TestCase):
+    """القطع من قاعدة البيانات: نظام ألوميتال، وكلادنج، وخطة المشروع وقائمة القص."""
+
+    def setUp(self):
+        from catalog.models import AluProfile, AluSystem, CutRule
+
+        self.user = User.objects.create_user("tester", password="pass12345")
+        self.client.force_login(self.user)
+        self.customer = Customer.objects.create(name="عميل")
+        self.project = Project.objects.create(customer=self.customer, title="مشروع")
+        self.glass = Material.objects.create(name="زجاج", kind=Material.KIND_GLASS,
+                                             unit=Material.UNIT_M2, price=Decimal("380"))
+        gasket = Material.objects.create(name="جوان", kind=Material.KIND_GASKET,
+                                         unit=Material.UNIT_M, price=Decimal("9"))
+        self.system = AluSystem.objects.create(name="جومبو", price_basis=AluSystem.PRICE_PER_KG,
+                                               glazing_gasket=gasket)
+        for kind, weight in (("frame", "1.35"), ("sash", "1.10"), ("track", "1.85"),
+                             ("interlock", "1.25"), ("mullion", "1.30"), ("bead", "0.32")):
+            AluProfile.objects.create(system=self.system, kind=kind, name=kind,
+                                      weight_kg_per_m=Decimal(weight), price_per_kg=Decimal("105"))
+        for role, price, unit in (("corner", "6", "pcs"), ("wool", "14", "m"),
+                                  ("roller", "60", "pcs"), ("handle", "45", "pcs")):
+            Hardware.objects.create(name=role, role=role, price=Decimal(price), unit=unit)
+        for product_type in ("fixed", "casement", "tilt_turn", "door", "sliding"):
+            CutRule.objects.create(alu_system=self.system, product_type=product_type, family="alu",
+                                   frame_sightline_mm=43, mullion_mm=50, sash_overlap_mm=24,
+                                   glass_sash_deduction_mm=80, glass_fixed_deduction_mm=20,
+                                   bead_sash_deduction_mm=70, sliding_sash_width_deduction_mm=60,
+                                   sliding_sash_height_deduction_mm=40, interlock_overlap_mm=45,
+                                   track_mm=45, corner_cleats_per_corner=1)
+
+    def test_alu_item_prices_from_its_system(self):
+        from designs.calc import calculate_item
+
+        item = Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="سحاب",
+                                   width_mm=1800, height_mm=1400, qty=1, opening="sliding",
+                                   leaf_count=2, panes_cols=2, alu_system=self.system,
+                                   glass_material=self.glass)
+        calc = calculate_item(item)
+        self.assertEqual(calc.warnings, [])
+        self.assertGreater(calc.unit_price, 0)
+        self.assertGreater(calc.weight_kg, 0)
+        self.assertTrue(any(line.label.startswith("حلق —") for line in calc.cost_lines))
+
+    def test_alu_and_upvc_cannot_both_be_set(self):
+        from django.core.exceptions import ValidationError
+
+        from catalog.models import ProfileSystem
+
+        upvc = ProfileSystem.objects.create(name="سلسلة 60")
+        item = Item(project=self.project, kind=Item.KIND_WINDOW, name="غلط",
+                    width_mm=1000, height_mm=1000, alu_system=self.system, system=upvc)
+        with self.assertRaises(ValidationError):
+            item.clean()
+
+    def test_cladding_item_reaches_the_cut_plan(self):
+        from designs.plan import plan_project
+
+        acp = Material.objects.create(name="كلادنج", kind=Material.KIND_CLADDING, unit=Material.UNIT_M2,
+                                      price=Decimal("487"), thickness_mm=4,
+                                      sheet_width_mm=1220, sheet_height_mm=2440)
+        subframe = Material.objects.create(name="قوائم", kind=Material.KIND_FRAME, unit=Material.UNIT_M,
+                                           price=Decimal("95"))
+        Item.objects.create(project=self.project, kind=Item.KIND_CLADDING, name="وجهة",
+                            width_mm=4000, height_mm=3000, qty=1, panel_material=acp,
+                            frame_material=subframe, frame_spacing_mm=600)
+        plan = plan_project(self.project)
+        self.assertEqual([g.material.name for g in plan.panel_groups], ["كلادنج"])
+        self.assertEqual([g.material.name for g in plan.bar_groups], ["قوائم"])
+        self.assertTrue(plan.panel_groups[0].sheets)
+
+    def test_alu_item_reaches_the_bar_cut_plan(self):
+        from designs.plan import plan_project
+
+        Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="سحاب",
+                            width_mm=1800, height_mm=1400, qty=1, opening="sliding",
+                            leaf_count=2, panes_cols=2, alu_system=self.system,
+                            glass_material=self.glass)
+        plan = plan_project(self.project)
+        self.assertTrue(plan.profile_groups)
+        self.assertGreater(plan.bars, 0)
+
+    def test_alu_item_pages_render(self):
+        item = Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="سحاب",
+                                   width_mm=1800, height_mm=1400, qty=1, opening="sliding",
+                                   leaf_count=2, panes_cols=2, alu_system=self.system,
+                                   glass_material=self.glass)
+        for url in (reverse("item_detail", args=[item.pk]),
+                    reverse("project_detail", args=[self.project.pk]),
+                    reverse("project_cutlist", args=[self.project.pk]),
+                    reverse("project_purchase_order", args=[self.project.pk]),
+                    reverse("catalog_home")):
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_cladding_item_form_needs_a_panel(self):
+        from designs.forms import ItemForm
+
+        form = ItemForm(data={"kind": Item.KIND_CLADDING, "name": "وجهة", "width_mm": 2000,
+                              "height_mm": 2000, "qty": 1, "leaf_count": 1, "panes_rows": 1,
+                              "panes_cols": 1, "opening": "fixed", "frame_spacing_mm": 600})
+        self.assertFalse(form.is_valid())
+        self.assertIn("panel_material", form.errors)
+
+
+class DeductionsComeFromTheDatabaseTests(TestCase):
+    """كل أرقام القص من صفوف التخصيمة: تعديلها من الشاشة بيغيّر القص والسعر."""
+
+    def setUp(self):
+        from catalog.models import AluProfile, AluSystem, CutRule, Material
+
+        self.user = User.objects.create_user("rules", password="pass12345")
+        self.client.force_login(self.user)
+        self.project = Project.objects.create(customer=Customer.objects.create(name="ع"), title="م")
+        self.glass = Material.objects.create(name="زجاج", kind=Material.KIND_GLASS,
+                                             unit=Material.UNIT_M2, price=Decimal("380"))
+        gasket = Material.objects.create(name="جوان", kind=Material.KIND_GASKET,
+                                         unit=Material.UNIT_M, price=Decimal("9"))
+        self.system = AluSystem.objects.create(name="جومبو", glazing_gasket=gasket,
+                                               price_basis=AluSystem.PRICE_PER_KG)
+        for kind, weight in (("frame", "1.35"), ("sash", "1.10"), ("track", "1.85"),
+                             ("interlock", "1.25"), ("mullion", "1.30"), ("bead", "0.32")):
+            AluProfile.objects.create(system=self.system, kind=kind, name=kind,
+                                      weight_kg_per_m=Decimal(weight), price_per_kg=Decimal("105"))
+        for role, price, unit in (("corner", "6", "pcs"), ("wool", "14", "m"),
+                                  ("roller", "60", "pcs"), ("handle", "45", "pcs"),
+                                  ("hinge", "45", "pcs"), ("espag", "260", "pcs")):
+            Hardware.objects.create(name=role, role=role, price=Decimal(price), unit=unit)
+        self.sliding_rule = CutRule.objects.create(
+            alu_system=self.system, product_type="sliding", family="alu", frame_sightline_mm=43,
+            mullion_mm=50, glass_sash_deduction_mm=70, bead_sash_deduction_mm=60,
+            sliding_sash_width_deduction_mm=60, sliding_sash_height_deduction_mm=40,
+            interlock_overlap_mm=45, track_mm=45, corner_cleats_per_corner=1)
+        self.item = Item.objects.create(project=self.project, kind=Item.KIND_WINDOW, name="سحاب",
+                                        width_mm=1800, height_mm=1400, qty=1, opening="sliding",
+                                        leaf_count=2, panes_cols=2, alu_system=self.system,
+                                        glass_material=self.glass)
+
+    def test_editing_the_rule_changes_the_glass_and_the_price(self):
+        from designs.calc import calculate_item
+
+        before = calculate_item(self.item)
+        self.sliding_rule.sliding_sash_height_deduction_mm = 140
+        self.sliding_rule.save()
+        after = calculate_item(self.item)
+        self.assertLess(after.glass[0].height_mm, before.glass[0].height_mm)
+        self.assertLess(after.unit_price, before.unit_price)
+
+    def test_missing_rule_warns_and_does_not_price_silently(self):
+        from designs.calc import calculate_item
+
+        self.sliding_rule.delete()
+        calc = calculate_item(self.item)
+        self.assertTrue(any("مفيش تخصيمة" in w for w in calc.warnings))
+        self.assertEqual(calc.unit_price, Decimal("0"))
+
+    def test_each_product_type_reads_its_own_row(self):
+        from catalog.models import CutRule
+        from designs.calc import calculate_item
+
+        CutRule.objects.create(alu_system=self.system, product_type="casement", family="alu",
+                               frame_sightline_mm=43, mullion_mm=50, sash_overlap_mm=24,
+                               glass_sash_deduction_mm=80, bead_sash_deduction_mm=70,
+                               track_mm=45, corner_cleats_per_corner=1)
+        self.item.opening = "casement"
+        self.item.panes_cols = 1
+        self.item.save()
+        calc = calculate_item(self.item)
+        self.assertEqual(calc.warnings, [])
+        # الدرفة 1800-86+24 = 1738، والزجاج 1738-80
+        self.assertEqual(calc.glass[0].width_mm, 1658)
+
+        # عرض الحلق كمان من التخصيمة: 1800-120+24 = 1704، والزجاج 1704-80
+        rule = CutRule.objects.get(alu_system=self.system, product_type="casement")
+        rule.frame_sightline_mm = 60
+        rule.save()
+        self.assertEqual(calculate_item(self.item).glass[0].width_mm, 1624)
+
+    def test_colour_adds_its_price_difference(self):
+        from catalog.models import Color
+        from designs.calc import calculate_item
+
+        plain = calculate_item(self.item)
+        self.item.color = Color.objects.create(name="رمادي", surcharge_percent=Decimal("10"))
+        self.item.save()
+        tinted = calculate_item(self.item)
+        line = next(l for l in tinted.cost_lines if l.label.startswith("فرق لون"))
+        self.assertIn("رمادي", line.label)
+        self.assertIn("10", line.label)
+        self.assertGreater(tinted.unit_price, plain.unit_price)
+        self.assertEqual(line.total, (tinted.unit_price - plain.unit_price).quantize(Decimal("0.01")))
+
+    def test_white_or_no_colour_adds_nothing(self):
+        from catalog.models import Color
+        from designs.calc import calculate_item
+
+        plain = calculate_item(self.item)
+        self.item.color = Color.objects.create(name="أبيض", surcharge_percent=Decimal("0"))
+        self.item.save()
+        white = calculate_item(self.item)
+        self.assertEqual(white.unit_price, plain.unit_price)
+        self.assertFalse(any(l.label.startswith("فرق لون") for l in white.cost_lines))
+
+    def test_catalog_screen_shows_rules_and_colours(self):
+        from catalog.models import Color
+
+        Color.objects.create(name="شامبانيا", surcharge_percent=Decimal("12"))
+        html = self.client.get(reverse("catalog_home")).content.decode()
+        self.assertIn("تخصيمة", html)
+        self.assertIn("شامبانيا", html)
+        self.assertIn("سجّل تخصيمة", html)  # الأنواع الناقصة ظاهرة كزر تسجيل
+
+    def test_cut_rule_screen_saves_the_numbers(self):
+        response = self.client.post(reverse("cut_rule_edit", args=[self.sliding_rule.pk]), {
+            "product_type": "sliding", "name": "", "frame_sightline_mm": 45, "mullion_mm": 50,
+            "sash_overlap_mm": 0, "glass_sash_deduction_mm": 66, "glass_fixed_deduction_mm": 20,
+            "bead_sash_deduction_mm": 60, "sliding_sash_width_deduction_mm": 60,
+            "sliding_sash_height_deduction_mm": 40, "interlock_overlap_mm": 45, "weld_mm": 0,
+            "steel_setback_mm": 0, "track_mm": 45, "corner_cleats_per_corner": 1, "notes": "",
+            "is_active": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.sliding_rule.refresh_from_db()
+        self.assertEqual(self.sliding_rule.frame_sightline_mm, 45)
+        self.assertEqual(self.sliding_rule.glass_sash_deduction_mm, 66)

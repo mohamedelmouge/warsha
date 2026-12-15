@@ -13,7 +13,7 @@ from catalog.models import Material, ProductTemplate
 from catalog.models import Offcut
 
 from .calc import calculate_item, q2, spec_from_item
-from .drawing import bars_svg, frame_svg, kitchen_plan_svg, kitchen_svg, sheet_svg
+from .drawing import bars_svg, cladding_svg, frame_svg, kitchen_plan_svg, kitchen_svg, sheet_svg
 from .forms import CustomerForm, ItemForm, ProjectForm
 from .models import Customer, Item, Project
 from .plan import plan_project
@@ -135,7 +135,12 @@ def item_detail(request, pk):
     plan = plan_project(item.project)
     spec = spec_from_item(item, plan)
     calc = calculate_item(item, plan)
-    svg = kitchen_svg(spec, item.name) if item.kind == Item.KIND_KITCHEN else frame_svg(spec, calc, item.name)
+    if item.kind == Item.KIND_KITCHEN:
+        svg = kitchen_svg(spec, item.name)
+    elif item.kind == Item.KIND_CLADDING:
+        svg = cladding_svg(spec, item.name)
+    else:
+        svg = frame_svg(spec, calc, item.name)
     return render(request, "designs/item_detail.html", {
         "item": item,
         "spec": spec,

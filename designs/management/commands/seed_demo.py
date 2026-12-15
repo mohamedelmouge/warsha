@@ -8,7 +8,8 @@ from django.core.management import BaseCommand, call_command
 from django.utils import timezone
 
 from billing.models import Invoice, InvoiceLine
-from catalog.models import Hardware, Material, ProductTemplate, Profile, ProfileSystem, ShopSettings
+from catalog.models import (AluProfile, AluSystem, Color, CutRule, Hardware, Material, ProductTemplate,
+                            Profile, ProfileSystem, ShopSettings)
 from designs.models import Customer, Item, Project
 
 
@@ -17,7 +18,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         shop = ShopSettings.get()
-        shop.shop_name = "ورشة النجار"
+        shop.shop_name = "ورشة UPVC والألوميتال"
         shop.phone = "0100 000 0000"
         shop.address = "المنصورة — شارع الجيش"
         shop.currency = "جنيه"
@@ -122,14 +123,23 @@ class Command(BaseCommand):
         )
         system, _ = ProfileSystem.objects.get_or_create(
             name="UPVC سلسلة 60 أبيض",
-            defaults=dict(depth_mm=60, chambers=3, bar_length_mm=6000, weld_mm=Decimal("3"),
-                          frame_sightline_mm=50, mullion_mm=64, sash_overlap_mm=16,
-                          glass_sash_deduction_mm=86, glass_fixed_deduction_mm=10,
-                          bead_sash_deduction_mm=76, steel_setback_mm=100, steel_required=True,
+            defaults=dict(depth_mm=60, chambers=3, bar_length_mm=6000, steel_required=True,
                           steel_material=steel, frame_gasket=gasket_frame, sash_gasket=gasket_sash,
                           glazing_gasket=gasket_glazing,
-                          notes="أرقام مبدئية من دليل تصنيع سلسلة 60 — ظبّطها على كتالوج قطاعك."),
+                          notes="أرقام التخصيمة في صفوف التخصيمة تحت — ظبّطها على كتالوج قطاعك."),
         )
+        # تخصيمة السلسلة: صف لكل نوع منتج (الأرقام دي نقطة بداية، مش مقدسة)
+        for product_type in ("fixed", "casement", "tilt_turn", "door", "sliding"):
+            CutRule.objects.get_or_create(
+                upvc_system=system, product_type=product_type,
+                defaults=dict(family=CutRule.FAMILY_UPVC, weld_mm=Decimal("3"),
+                              frame_sightline_mm=50, mullion_mm=64, sash_overlap_mm=16,
+                              glass_sash_deduction_mm=86, glass_fixed_deduction_mm=10,
+                              bead_sash_deduction_mm=76, steel_setback_mm=100,
+                              sliding_sash_width_deduction_mm=70, sliding_sash_height_deduction_mm=60,
+                              interlock_overlap_mm=50,
+                              notes="من دليل تصنيع سلسلة 60 — عدّلها على كتالوج قطاعك."),
+            )
         for kind, name, price in (
             ("frame", "إطار 60", "95"),
             ("sash", "ضلفة 60", "110"),
@@ -148,6 +158,81 @@ class Command(BaseCommand):
         ):
             Hardware.objects.get_or_create(name=name, defaults=dict(role=role, unit=Material.UNIT_PCS,
                                                                     price=Decimal(price)))
+
+
+        # ===== الألوميتال: نظام جومبو سحاب، مورّده بيسعّر بالكيلو =====
+        alu_gasket, _ = Material.objects.get_or_create(
+            name="جوان زجاج ألوميتال EPDM",
+            defaults=dict(kind=Material.KIND_GASKET, unit=Material.UNIT_M, price=Decimal("9")),
+        )
+        alu_system, _ = AluSystem.objects.get_or_create(
+            name="جومبو سحاب — تخصيمة مبدئية",
+            defaults=dict(depth_mm=90, bar_length_mm=6000, price_basis=AluSystem.PRICE_PER_KG,
+                          glazing_gasket=alu_gasket,
+                          notes="أرقام التخصيمة في صفوف التخصيمة — ظبّطها على كتالوج المصنّع."),
+        )
+        alu_rule_defaults = {
+            "fixed": dict(glass_fixed_deduction_mm=20),
+            "casement": dict(sash_overlap_mm=24, glass_sash_deduction_mm=80, bead_sash_deduction_mm=70),
+            "tilt_turn": dict(sash_overlap_mm=24, glass_sash_deduction_mm=80, bead_sash_deduction_mm=70),
+            "door": dict(sash_overlap_mm=24, glass_sash_deduction_mm=80, bead_sash_deduction_mm=70),
+            "sliding": dict(glass_sash_deduction_mm=70, bead_sash_deduction_mm=60,
+                            sliding_sash_width_deduction_mm=60, sliding_sash_height_deduction_mm=40,
+                            interlock_overlap_mm=45),
+        }
+        for product_type, extra in alu_rule_defaults.items():
+            CutRule.objects.get_or_create(
+                alu_system=alu_system, product_type=product_type,
+                defaults=dict(family=CutRule.FAMILY_ALU, frame_sightline_mm=43, mullion_mm=50,
+                              track_mm=45, corner_cleats_per_corner=1,
+                              notes="من تخصيمة جومبو — عدّلها على كتالوج المصنّع.", **extra),
+            )
+        for kind, name, weight in (
+            ("frame", "حلق جومبو", "1.35"),
+            ("sash", "درفة جومبو", "1.10"),
+            ("track", "مجرى علوي/سفلي", "1.85"),
+            ("interlock", "قائم تشابك", "1.25"),
+            ("mullion", "قائم/عارضة جومبو", "1.30"),
+            ("bead", "بيد زجاج ألوميتال", "0.32"),
+        ):
+            AluProfile.objects.get_or_create(
+                system=alu_system, kind=kind, name=name,
+                defaults=dict(price_per_kg=Decimal("105"), weight_kg_per_m=Decimal(weight)),
+            )
+
+        # إكسسوارات الألوميتال والكلادنج
+        for name, role, price, unit in (
+            ("كورنر تجميع ألوميتال", Hardware.ROLE_CORNER, "6", Material.UNIT_PCS),
+            ("سلك وول بايل", Hardware.ROLE_WOOL, "14", Material.UNIT_M),
+            ("برشام كلادنج", Hardware.ROLE_RIVET, "1.50", Material.UNIT_PCS),
+            ("سيلكون كلادنج", Hardware.ROLE_SILICONE, "12", Material.UNIT_M),
+        ):
+            Hardware.objects.get_or_create(name=name, defaults=dict(role=role, unit=unit, price=Decimal(price)))
+
+        # ===== الكلادنج: لوح ACP 1220×2440 وقوائم ألوميتال =====
+        acp, _ = Material.objects.get_or_create(
+            name="كلادنج ألومنيوم كومبوزيت 4 مم أبيض",
+            defaults=dict(kind=Material.KIND_CLADDING, unit=Material.UNIT_M2, price=Decimal("487"),
+                          thickness_mm=4, sheet_width_mm=1220, sheet_height_mm=2440, color="أبيض"),
+        )
+        cladding_frame, _ = Material.objects.get_or_create(
+            name="قطاع كلادنج (قائم/زاوية) أبيض",
+            defaults=dict(kind=Material.KIND_FRAME, unit=Material.UNIT_M, price=Decimal("95"), profile_width_mm=40),
+        )
+
+        # ===== الألوان: أبيض أساس، والباقي بفرق سعر =====
+        colours = {}
+        for name, code, hex_code, surcharge in (
+            ("أبيض", "RAL 9016", "#f2f2f0", "0"),
+            ("لامينيت خشبي", "WR-08", "#a97b4f", "15"),
+            ("رمادي أنثراسيت", "RAL 7016", "#383e42", "10"),
+            ("شامبانيا", "RAL 1035", "#8b8574", "12"),
+            ("أزرق", "RAL 5010", "#0e294b", "10"),
+        ):
+            colours[name], _ = Color.objects.get_or_create(
+                name=name, defaults=dict(code=code, hex_code=hex_code, surcharge_percent=Decimal(surcharge)),
+            )
+        white = colours["أبيض"]
 
         customer, _ = Customer.objects.get_or_create(
             name="أ. محمود عبد الرحمن",
@@ -190,6 +275,20 @@ class Command(BaseCommand):
             Item.objects.create(project=project, kind=Item.KIND_KITCHEN, name="وحدة حائط 60",
                                 width_mm=600, height_mm=700, depth_mm=350, qty=4, unit_type="wall",
                                 doors=2, drawers=0, shelves=1, panel_material=panel_white, back_material=back)
+
+
+        # قطع ألوميتال وكلادنج في نفس المشروع
+        Item.objects.get_or_create(project=project, name="شباك ألوميتال سحاب 180×140", defaults=dict(
+            kind=Item.KIND_WINDOW, width_mm=1800, height_mm=1400, qty=2, opening="sliding",
+            leaf_count=2, panes_cols=2, alu_system=alu_system, glass_material=glass_clear,
+            color=colours["رمادي أنثراسيت"]))
+        Item.objects.get_or_create(project=project, name="باب ألوميتال مفصلي", defaults=dict(
+            kind=Item.KIND_DOOR, width_mm=900, height_mm=2100, opening="door", leaf_count=1,
+            alu_system=alu_system, glass_material=glass_clear))
+        Item.objects.get_or_create(project=project, name="وجهة كلادنج المدخل", defaults=dict(
+            kind=Item.KIND_CLADDING, width_mm=4000, height_mm=3000, qty=1, module_mm=0,
+            frame_spacing_mm=600, panel_material=acp, frame_material=cladding_frame,
+            color=colours["شامبانيا"]))
 
         project2, created2 = Project.objects.get_or_create(
             customer=customer2, title="مطبخ فيلا الشيخ زايد",

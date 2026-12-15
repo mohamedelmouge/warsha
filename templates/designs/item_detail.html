@@ -46,6 +46,9 @@
     <div class="line"><span>سعر الوحدة</span><span class="num">{{ calc.unit_price|floatformat:2 }} {{ shop.currency }}</span></div>
     <div class="line"><span>العدد</span><span class="num">{{ item.qty }}</span></div>
     <div class="line grand"><span>الإجمالي</span><span class="num">{{ total|floatformat:2 }} {{ shop.currency }}</span></div>
+    {% if calc.weight_kg %}
+    <div class="line"><span>وزن القطاعات</span><span class="num">{{ calc.weight_kg|floatformat:2 }} كجم</span></div>
+    {% endif %}
   </div>
 </div>
 

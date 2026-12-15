@@ -1,6 +1,6 @@
 from django import forms
 
-from catalog.models import Material, ProductTemplate, ProfileSystem
+from catalog.models import AluSystem, Color, Material, ProductTemplate, ProfileSystem
 
 from .models import Customer, Item, Project
 
@@ -24,9 +24,10 @@ class ItemForm(forms.ModelForm):
         model = Item
         fields = [
             "kind", "name", "template", "width_mm", "height_mm", "depth_mm", "qty",
-            "leaf_count", "panes_rows", "panes_cols", "opening", "system", "fixed_panes",
+            "leaf_count", "panes_rows", "panes_cols", "opening", "system", "alu_system",
+            "fixed_panes", "module_mm", "frame_spacing_mm",
             "unit_type", "doors", "drawers", "shelves",
-            "frame_material", "glass_material", "panel_material", "worktop_material", "back_material",
+            "color", "frame_material", "glass_material", "panel_material", "worktop_material", "back_material",
             "notes",
         ]
 
@@ -38,7 +39,15 @@ class ItemForm(forms.ModelForm):
         self.fields["system"].queryset = ProfileSystem.objects.filter(is_active=True)
         self.fields["system"].required = False
         self.fields["system"].help_text = "لو بتشتغل UPVC: اختار نظام القطاعات، والحساب هيستخدم قص UPVC."
+        self.fields["alu_system"].queryset = AluSystem.objects.filter(is_active=True)
+        self.fields["alu_system"].required = False
+        self.fields["alu_system"].help_text = "لو بتشتغل ألوميتال: اختار النظام، والحساب بيستخدم تخصيمته (من غير لحام)."
+        self.fields["module_mm"].help_text = "للكلادنج: عرض الشريحة. صفر = عرض اللوح."
+        self.fields["frame_spacing_mm"].help_text = "للكلادنج: كل قد إيه قائم رأسي."
         self.fields["fixed_panes"].help_text = "الضلف اللي مش بتتفتح (ملهاش إكسسوار ولا زجاج ضلفة)."
+        self.fields["color"].queryset = Color.objects.filter(is_active=True)
+        self.fields["color"].required = False
+        self.fields["color"].help_text = "لو القطاع أو اللوح بلون غير الأبيض، فرق سعره بيتحسب من الألوان."
         for field in ("frame_material", "glass_material", "panel_material", "worktop_material", "back_material"):
             self.fields[field].queryset = Material.objects.filter(is_active=True)
             self.fields[field].required = False
@@ -46,14 +55,17 @@ class ItemForm(forms.ModelForm):
     def clean(self):
         data = super().clean()
         kind = data.get("kind")
-        if kind == Item.KIND_KITCHEN:
+        if kind == Item.KIND_CLADDING:
+            if not data.get("panel_material"):
+                self.add_error("panel_material", "وجهة الكلادنج محتاجة لوح ACP.")
+        elif kind == Item.KIND_KITCHEN:
             if not data.get("panel_material"):
                 self.add_error("panel_material", "وحدة المطبخ محتاجة لوح.")
             if not (data.get("doors") or data.get("drawers")):
                 self.add_error("doors", "الوحدة من غير أبواب ولا أدراج — ضيف واحد على الأقل.")
         else:
-            if not data.get("frame_material") and not data.get("system"):
-                self.add_error("frame_material", "الباب/الشباك محتاج قطاع، أو نظام UPVC.")
+            if not (data.get("frame_material") or data.get("system") or data.get("alu_system")):
+                self.add_error("frame_material", "الباب/الشباك محتاج قطاع، أو نظام UPVC، أو نظام ألوميتال.")
         return data
 
     def save(self, commit=True):

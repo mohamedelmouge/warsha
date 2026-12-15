@@ -4,7 +4,7 @@
 <div class="spread">
   <div>
     <h1>الخامات والأسعار</h1>
-    <p class="sub">كل الأسعار اللي الحساب بيستخدمها. غيّر السعر هنا وكل القطع والفواتير بتتغير معاه.</p>
+    <p class="sub">كل الأسعار وأرقام القص اللي الحساب بيستخدمها. غيّر أي رقم هنا وكل القطع والفواتير بتتغير معاه.</p>
   </div>
 </div>
 
@@ -25,6 +25,129 @@
       </tr>
     {% empty %}
       <tr><td colspan="7" class="sub">مفيش خامات. شغّل <code>python manage.py seed_demo</code>.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">أنظمة UPVC وتخصيمتها</h2><a class="btn btn-primary" href="{% url 'upvc_system_create' %}">نظام جديد</a></div>
+  <p class="help">التخصيمة صف لكل نوع منتج: خصومات الحلق والدرفة والزجاج والبيد، وسمك اللحام، ورجوع حديد التسليح. الحساب بيقرا الأرقام دي من هنا، مفيش رقم ثابت في الكود.</p>
+  {% for item in upvc_systems %}
+    <div class="cutrule-block">
+      <div class="spread">
+        <div>
+          <strong>{{ item.system.name }}</strong>
+          <span class="sub">— عمق {{ item.system.depth_mm }} مم · بارة {{ item.system.bar_length_mm }} مم{% if item.system.steel_required %} · بتسليح{% endif %}</span>
+        </div>
+        <a class="btn" href="{% url 'upvc_system_edit' item.system.pk %}">تعديل النظام</a>
+      </div>
+      <table class="table table-cards" style="margin-top:8px">
+        <thead><tr><th>نوع المنتج</th><th>حلق</th><th>لحام</th><th>زجاج درفة</th><th>بيد درفة</th><th>زجاج ثابت</th><th>تخصيم السحاب</th><th></th></tr></thead>
+        <tbody>
+        {% for row in item.rules %}
+          <tr>
+            <td data-label="نوع المنتج">{{ row.label }}</td>
+            {% if row.rule %}
+              <td class="num" data-label="حلق">{{ row.rule.frame_sightline_mm }}</td>
+              <td class="num" data-label="لحام">{{ row.rule.weld_mm|floatformat:1 }}</td>
+              <td class="num" data-label="زجاج درفة">{{ row.rule.glass_sash_deduction_mm }}</td>
+              <td class="num" data-label="بيد درفة">{{ row.rule.bead_sash_deduction_mm }}</td>
+              <td class="num" data-label="زجاج ثابت">{{ row.rule.glass_fixed_deduction_mm }}</td>
+              <td class="num" data-label="تخصيم السحاب">{{ row.rule.sliding_sash_width_deduction_mm }}×{{ row.rule.sliding_sash_height_deduction_mm }}</td>
+              <td data-label=""><a class="btn" href="{% url 'cut_rule_edit' row.rule.pk %}">تعديل</a></td>
+            {% else %}
+              <td colspan="6" class="sub">مفيش تخصيمة مسجلة للنوع ده — القطع من النوع ده مش هتتسعّر.</td>
+              <td data-label=""><a class="btn btn-primary" href="{% url 'cut_rule_create' %}?family=upvc&system={{ item.system.pk }}&product_type={{ row.code }}">سجّل تخصيمة</a></td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% empty %}
+    <p class="sub">مفيش أنظمة UPVC مسجلة.</p>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">أنظمة الألوميتال وتخصيمتها</h2><a class="btn btn-primary" href="{% url 'alu_system_create' %}">نظام جديد</a></div>
+  <p class="help">الألوميتال بيتقص بالمقاس النهائي (مفيش لحام)، وبيتجمّع بكورنر. كل نوع منتج ليه صف تخصيمة بخصوماته، والسعر بالمتر أو بالكيلو حسب مورّدك.</p>
+  {% for item in alu_systems %}
+    <div class="cutrule-block">
+      <div class="spread">
+        <div>
+          <strong>{{ item.system.name }}</strong>
+          <span class="sub">— عمق {{ item.system.depth_mm }} مم · بارة {{ item.system.bar_length_mm }} مم · {{ item.system.get_price_basis_display }}</span>
+        </div>
+        <div class="row">
+          <a class="btn" href="{% url 'alu_system_edit' item.system.pk %}">تعديل النظام</a>
+          <a class="btn" href="{% url 'alu_profile_create' %}?system={{ item.system.pk }}">قطاع جديد</a>
+        </div>
+      </div>
+      <table class="table table-cards" style="margin-top:8px">
+        <thead><tr><th>نوع المنتج</th><th>حلق</th><th>درفة/فتحة</th><th>زجاج درفة</th><th>بيد درفة</th><th>زجاج ثابت</th><th>تخصيم السحاب</th><th></th></tr></thead>
+        <tbody>
+        {% for row in item.rules %}
+          <tr>
+            <td data-label="نوع المنتج">{{ row.label }}</td>
+            {% if row.rule %}
+              <td class="num" data-label="حلق">{{ row.rule.frame_sightline_mm }}</td>
+              <td class="num" data-label="درفة/فتحة">+{{ row.rule.sash_overlap_mm }}</td>
+              <td class="num" data-label="زجاج درفة">{{ row.rule.glass_sash_deduction_mm }}</td>
+              <td class="num" data-label="بيد درفة">{{ row.rule.bead_sash_deduction_mm }}</td>
+              <td class="num" data-label="زجاج ثابت">{{ row.rule.glass_fixed_deduction_mm }}</td>
+              <td class="num" data-label="تخصيم السحاب">{{ row.rule.sliding_sash_width_deduction_mm }}×{{ row.rule.sliding_sash_height_deduction_mm }}</td>
+              <td data-label=""><a class="btn" href="{% url 'cut_rule_edit' row.rule.pk %}">تعديل</a></td>
+            {% else %}
+              <td colspan="6" class="sub">مفيش تخصيمة مسجلة للنوع ده — القطع من النوع ده مش هتتسعّر.</td>
+              <td data-label=""><a class="btn btn-primary" href="{% url 'cut_rule_create' %}?family=alu&system={{ item.system.pk }}&product_type={{ row.code }}">سجّل تخصيمة</a></td>
+            {% endif %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <table class="table table-cards" style="margin-top:10px">
+        <thead><tr><th>القطاع</th><th>النوع</th><th>سعر المتر</th><th>وزن المتر</th><th>سعر الكيلو</th><th></th></tr></thead>
+        <tbody>
+        {% for pr in item.system.profiles.all %}
+          <tr>
+            <td data-label="القطاع">{{ pr.name }}</td>
+            <td data-label="النوع">{{ pr.get_kind_display }}</td>
+            <td class="num" data-label="سعر المتر">{{ pr.price_per_m|floatformat:2 }}</td>
+            <td class="num" data-label="وزن المتر">{{ pr.weight_kg_per_m|floatformat:3 }}</td>
+            <td class="num" data-label="سعر الكيلو">{{ pr.price_per_kg|floatformat:2 }}</td>
+            <td data-label=""><a class="btn" href="{% url 'alu_profile_edit' pr.pk %}">تعديل</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="6" class="sub">مفيش قطاعات مسجلة للنظام ده.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% empty %}
+    <p class="sub">مفيش أنظمة ألوميتال مسجلة.</p>
+  {% endfor %}
+</div>
+
+<div class="card">
+  <div class="spread"><h2 style="margin:0">الألوان</h2><a class="btn btn-primary" href="{% url 'color_create' %}">لون جديد</a></div>
+  <p class="help">اللون بيتحدد على القطعة، وفرق سعره نسبة على تكلفة القطاعات أو الألواح. الأبيض صفر، والباقي زي ما مورّدك بيحسبه.</p>
+  <table class="table table-cards">
+    <thead><tr><th>اللون</th><th>الكود</th><th>فرق السعر</th><th></th></tr></thead>
+    <tbody>
+    {% for c in colors %}
+      <tr>
+        <td data-label="اللون">
+          {% if c.hex_code %}<span class="swatch" style="background:{{ c.hex_code }}"></span>{% endif %}
+          {{ c.name }}
+        </td>
+        <td data-label="الكود">{{ c.code|default:"—" }}</td>
+        <td class="num" data-label="فرق السعر">{% if c.surcharge_percent %}+{{ c.surcharge_percent|floatformat:2 }}%{% else %}الأساس{% endif %}</td>
+        <td data-label=""><a class="btn" href="{% url 'color_edit' c.pk %}">تعديل</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="4" class="sub">مفيش ألوان مسجلة.</td></tr>
     {% endfor %}
     </tbody>
   </table>

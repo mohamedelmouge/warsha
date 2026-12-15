@@ -28,20 +28,20 @@
 
 <div class="card">
   <h2>القطع ({{ rows|length }})</h2>
-  <table class="table">
+  <table class="table table-cards">
     <thead>
       <tr><th>القطعة</th><th>النوع</th><th>المقاس (مم)</th><th>العدد</th><th>سعر الوحدة</th><th>الإجمالي</th><th></th></tr>
     </thead>
     <tbody>
     {% for row in rows %}
       <tr>
-        <td><a href="{% url 'item_detail' row.item.pk %}">{{ row.item.name }}</a></td>
-        <td>{{ row.item.get_kind_display }}{% if row.item.unit_type %} · {{ row.item.get_unit_type_display }}{% endif %}</td>
-        <td class="num">{{ row.item.width_mm }} × {{ row.item.height_mm }}{% if row.item.depth_mm %} × {{ row.item.depth_mm }}{% endif %}</td>
-        <td class="num">{{ row.item.qty }}</td>
-        <td class="num">{{ row.price|floatformat:2 }}</td>
-        <td class="num">{{ row.total|floatformat:2 }}</td>
-        <td>
+        <td data-label="القطعة"><a href="{% url 'item_detail' row.item.pk %}">{{ row.item.name }}</a></td>
+        <td data-label="النوع">{{ row.item.get_kind_display }}{% if row.item.unit_type %} · {{ row.item.get_unit_type_display }}{% endif %}</td>
+        <td class="num" data-label="المقاس">{{ row.item.width_mm }} × {{ row.item.height_mm }}{% if row.item.depth_mm %} × {{ row.item.depth_mm }}{% endif %}</td>
+        <td class="num" data-label="العدد">{{ row.item.qty }}</td>
+        <td class="num" data-label="سعر الوحدة">{{ row.price|floatformat:2 }}</td>
+        <td class="num" data-label="الإجمالي">{{ row.total|floatformat:2 }}</td>
+        <td data-label="">
           <div class="row">
             <a class="btn" href="{% url 'item_edit_item' row.item.pk %}">تعديل</a>
             <form method="post" action="{% url 'item_delete' row.item.pk %}" onsubmit="return confirm('تحذف القطعة؟');">

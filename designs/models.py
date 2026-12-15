@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.db import models
 from django.urls import reverse
 
-from catalog.models import Hardware, Material, ProductTemplate, ProfileSystem
+from catalog.models import AluSystem, Color, Hardware, Material, ProductTemplate, ProfileSystem
 
 
 class Customer(models.Model):
@@ -77,10 +77,12 @@ class Item(models.Model):
     KIND_DOOR = "door"
     KIND_WINDOW = "window"
     KIND_KITCHEN = "kitchen_unit"
+    KIND_CLADDING = "cladding"
     KIND_CHOICES = [
         (KIND_DOOR, "باب"),
         (KIND_WINDOW, "شباك"),
         (KIND_KITCHEN, "وحدة مطبخ"),
+        (KIND_CLADDING, "كلادنج (وجهة)"),
     ]
 
     UNIT_BASE = "base"
@@ -123,8 +125,17 @@ class Item(models.Model):
     system = models.ForeignKey(ProfileSystem, null=True, blank=True, on_delete=models.SET_NULL,
                                related_name="+", verbose_name="نظام قطاعات UPVC",
                                help_text="لو مختار، الحساب بيستخدم قواعد النظام ده (قص UPVC).")
+    alu_system = models.ForeignKey(AluSystem, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+", verbose_name="نظام قطاعات ألوميتال",
+                                   help_text="لو مختار، الحساب بيستخدم تخصيمة الألوميتال (قص من غير لحام).")
+    module_mm = models.PositiveIntegerField("عرض شريحة الكلادنج (مم)", default=0,
+                                            help_text="صفر = عرض اللوح نفسه. الكلادنج بيتقسم شرايح بالعرض ده.")
+    frame_spacing_mm = models.PositiveIntegerField("مسافة القوائم الرأسية للكلادنج (مم)", default=600)
     fixed_panes = models.PositiveSmallIntegerField("عدد الضلف الثابتة", default=0,
                                                    help_text="من أول الفتحات: دي مش بتتفتح وملهاش إكسسوار.")
+    color = models.ForeignKey(Color, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                               verbose_name="اللون",
+                               help_text="لون القطاع أو اللوح، وفرق سعره بيتحسب من الألوان.")
     frame_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="القطاع")
     glass_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="الزجاج")
     panel_material = models.ForeignKey(Material, null=True, blank=True, on_delete=models.SET_NULL, related_name="+", verbose_name="اللوح")
@@ -161,7 +172,9 @@ class Item(models.Model):
 
     def apply_defaults(self):
         """يملأ المقاسات والخامات الناقصة حسب النوع، من القالب أو من إعدادات الورشة."""
-        if self.kind == self.KIND_KITCHEN:
+        if self.kind == self.KIND_CLADDING:
+            self.frame_spacing_mm = self.frame_spacing_mm or 600
+        elif self.kind == self.KIND_KITCHEN:
             self.unit_type = self.unit_type or self.UNIT_BASE
             if self.unit_type == self.UNIT_BASE:
                 self.height_mm = self.height_mm or 850
@@ -183,6 +196,8 @@ class Item(models.Model):
             raise ValidationError({"width_mm": "أقل عرض مقبول 200 مم."})
         if self.height_mm and self.height_mm < 200:
             raise ValidationError({"height_mm": "أقل ارتفاع مقبول 200 مم."})
+        if self.system_id and self.alu_system_id:
+            raise ValidationError({"alu_system": "القطعة تبقى يا UPVC يا ألوميتال، مش الاتنين مع بعض."})
         if self.kind == self.KIND_KITCHEN:
             if self.width_mm and self.width_mm < 200:
                 raise ValidationError({"width_mm": "أقل عرض للوحدة 200 مم."})

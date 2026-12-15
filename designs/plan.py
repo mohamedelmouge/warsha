@@ -7,7 +7,7 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from catalog.models import Material, Offcut, ProfileSystem
+from catalog.models import AluSystem, Material, Offcut, ProfileSystem
 
 from .bars import BarPiece, cut_bars
 from .calc import calculate, spec_from_item
@@ -144,7 +144,8 @@ class ProjectPlan:
 
 def _items(project):
     return list(project.items.select_related(
-        "panel_material", "back_material", "frame_material", "glass_material", "worktop_material"
+        "panel_material", "back_material", "frame_material", "glass_material", "worktop_material",
+        "system", "alu_system",
     ))
 
 
@@ -160,12 +161,31 @@ def plan_project(project):
 
     for item in items:
         item_names[item.pk] = item.name
-        if item.system_id and item.kind in ("window", "door"):
-            upvc_calc = calculate_item(item)
-            for line in upvc_calc.linear:
-                profile_pieces.setdefault((item.system_id, line.material), []).append(
+        # قطاعات بنظام (UPVC أو ألوميتال): خطة قص بارات لكل بروفيل على حدة
+        if item.kind in ("window", "door") and (item.system_id or item.alu_system_id):
+            system_kind = "alu" if item.alu_system_id else "upvc"
+            system_id = item.alu_system_id or item.system_id
+            calc = calculate_item(item)
+            for line in calc.linear:
+                profile_pieces.setdefault((system_kind, system_id, line.material), []).append(
                     BarPiece(line.name, line.length_mm, line.qty * max(1, item.qty))
                 )
+            continue
+        # الكلادنج: ألواح على القوائم، والقوائم على بارات الألوميتال
+        if item.kind == "cladding":
+            calc = calculate_item(item)
+            for part in calc.parts:
+                if part.material_pk is None:
+                    continue
+                panel_pieces.setdefault(part.material_pk, []).append(
+                    Piece(f"{part.name} — {item.name[:18]}", part.width_mm, part.height_mm,
+                          part.qty * max(1, item.qty), part.grain)
+                )
+            if item.frame_material_id:
+                for line in calc.linear:
+                    bar_pieces.setdefault(item.frame_material_id, []).append(
+                        BarPiece(line.name, line.length_mm, line.qty * max(1, item.qty))
+                    )
             continue
         calc = calculate(spec_from_item(item))
         for part in calc.parts:
@@ -226,12 +246,13 @@ def plan_project(project):
         ))
 
     systems = {}
-    for (system_id, name), pieces in profile_pieces.items():
+    for (system_kind, system_id, name), pieces in profile_pieces.items():
         if not pieces:
             continue
-        if system_id not in systems:
-            systems[system_id] = ProfileSystem.objects.filter(pk=system_id).first()
-        system = systems[system_id]
+        if (system_kind, system_id) not in systems:
+            model = AluSystem if system_kind == "alu" else ProfileSystem
+            systems[(system_kind, system_id)] = model.objects.filter(pk=system_id).first()
+        system = systems[(system_kind, system_id)]
         if system is None:
             continue
         plan.profile_groups.append(ProfileGroup(

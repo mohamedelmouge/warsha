@@ -38,6 +38,16 @@
       <p><label>أعمدة الزجاج</label>{{ form.panes_cols }}</p>
       <p><label>صفوف الزجاج</label>{{ form.panes_rows }}</p>
       <p><label>طريقة الفتح</label>{{ form.opening }}</p>
+      <p><label>ضلف ثابتة</label>{{ form.fixed_panes }}</p>
+      <p><label>نظام UPVC</label>{{ form.system }}{{ form.system.errors }}</p>
+      <p><label>نظام ألوميتال</label>{{ form.alu_system }}{{ form.alu_system.errors }}</p>
+    </div>
+    <p class="help">اختار نظام واحد بس: UPVC بلحام، أو ألوميتال بتخصيمة من غير لحام. لو الاتنين فاضيين، الحساب يمشي على الطريقة العامة.</p>
+
+    <h3>وجهات الكلادنج</h3>
+    <div class="grid grid-4">
+      <p><label>عرض الشريحة (مم)</label>{{ form.module_mm }}<span class="help">{{ form.module_mm.help_text }}</span></p>
+      <p><label>مسافة القوائم (مم)</label>{{ form.frame_spacing_mm }}</p>
     </div>
 
     <h3>وحدات المطبخ</h3>
@@ -50,6 +60,8 @@
 
     <h3>الخامات</h3>
     <div class="grid grid-3">
+      <p><label>اللون</label>{{ form.color }}{{ form.color.errors }}
+        <span class="help">{{ form.color.help_text }}</span></p>
       <p><label>القطاع</label>{{ form.frame_material }}{{ form.frame_material.errors }}</p>
       <p><label>الزجاج</label>{{ form.glass_material }}</p>
       <p><label>اللوح</label>{{ form.panel_material }}{{ form.panel_material.errors }}</p>

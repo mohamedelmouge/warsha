@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .bars import BarPiece, cut_bars
-from .calc import Calc, CostLine, GlassPart, Hw, LinearPart, money, q2
+from .calc import Calc, CostLine, GlassPart, Hw, LinearPart, _apply_color, money, q2
 
 D = Decimal
 
@@ -41,24 +41,27 @@ SUPPORTED_OPENINGS = ("fixed", "casement", "tilt_turn", "door", "sliding")
 
 @dataclass(frozen=True)
 class SystemRules:
-    """قواعد نظام القطاعات: كل نظام (سلسلة 60/70/80) ليه أرقامه."""
+    """قواعد القص لنظام ونوع منتج واحد.
 
-    name: str = "UPVC 60"
-    depth_mm: int = 60
-    bar_length_mm: int = 6000
-    weld_mm: int = 3  # لكل طرف متلحوم
-    frame_sightline_mm: int = 50  # عرض الإطار الظاهر
-    mullion_mm: int = 64  # عرض القائم/العارضة
-    sash_overlap_mm: int = 16  # زيادة الضلفة عن الفتحة
-    glass_sash_deduction_mm: int = 86  # الضلفة − الزجاج
-    glass_fixed_deduction_mm: int = 10  # الفتحة − الزجاج الثابت
-    bead_sash_deduction_mm: int = 76
-    steel_setback_mm: int = 100
-    steel_required: bool = True
-    # السحاب: تخصيم عرض/ارتفاع الدرفة والتداخل عند قائم التشابك
-    sliding_sash_width_deduction_mm: int = 70
-    sliding_sash_height_deduction_mm: int = 60
-    interlock_overlap_mm: int = 50
+    مفيش رقم افتراضي هنا: كل قيمة بتيجي من صف التخصيمة (catalog.CutRule) اللي
+    الورشة بتعدّله من شاشة «الخامات والأسعار».
+    """
+
+    name: str
+    depth_mm: int
+    bar_length_mm: int
+    weld_mm: int  # لكل طرف متلحوم
+    frame_sightline_mm: int  # عرض الإطار الظاهر
+    mullion_mm: int  # عرض القائم/العارضة
+    sash_overlap_mm: int  # زيادة الضلفة عن الفتحة
+    glass_sash_deduction_mm: int  # الضلفة − الزجاج
+    glass_fixed_deduction_mm: int  # الفتحة − الزجاج الثابت
+    bead_sash_deduction_mm: int
+    steel_setback_mm: int
+    steel_required: bool
+    sliding_sash_width_deduction_mm: int
+    sliding_sash_height_deduction_mm: int
+    interlock_overlap_mm: int
 
     @property
     def weld_allowance_mm(self):
@@ -255,6 +258,7 @@ class Prices:
     hardware: dict = field(default_factory=dict)  # role -> Hw
     labor_rate: D = D("0")
     margin_percent: D = D("0")
+    color: tuple | None = None  # (اسم اللون، نسبة فرق السعر)
 
 
 def _hw_lines(hw, opening, kind, sash_count, calc):
@@ -296,6 +300,7 @@ def price(lay: Layout, prices: Prices, kind="window"):
     calc.warnings.extend(lay.warnings)
 
     # القطاعات: كل نوع ليه باره وسعره، والهالك من خطة القص
+    profiles_total = D("0")
     for profile_kind in (FRAME, SASH, MULLION, BEAD):
         metres = lay.metres(profile_kind)
         if metres <= 0:
@@ -307,6 +312,7 @@ def price(lay: Layout, prices: Prices, kind="window"):
         name, price_m = entry
         label = PROFILE_LABELS[profile_kind]
         calc.cost_lines.append(CostLine(f"{label} — {name}", q2(metres), "م.ط", money(price_m)))
+        profiles_total += metres * D(price_m)
 
         pieces = [BarPiece(p.label, p.length_mm, p.qty) for p in lay.pieces if p.kind == profile_kind]
         plan = cut_bars(pieces, stock_length_mm=rules.bar_length_mm)
@@ -320,6 +326,8 @@ def price(lay: Layout, prices: Prices, kind="window"):
             LinearPart(p.label, p.length_mm, p.qty, name)
             for p in lay.pieces if p.kind == profile_kind
         )
+
+    _apply_color(calc, profiles_total, prices.color)
 
     # حديد التسليح
     steel_m = lay.steel_metres()

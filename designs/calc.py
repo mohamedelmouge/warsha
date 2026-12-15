@@ -40,6 +40,31 @@ def _add_waste(calc, spec, material, qty, label):
     ))
 
 
+def _apply_margin(calc, margin_percent):
+    """هامش ربح كنسبة من التكلفة — نفس طريقة UPVC، عشان كل الأنواع تتحسب بنفس القاعدة."""
+    subtotal = sum((line.total for line in calc.cost_lines), D("0"))
+    if margin_percent and D(margin_percent) > 0 and subtotal > 0:
+        calc.cost_lines.append(CostLine(
+            f"هامش ربح ({q2(margin_percent)}%)",
+            q2(subtotal * D(margin_percent) / D("100")), "قيمة", D("1"),
+        ))
+    return calc
+
+
+def _apply_color(calc, base_amount, color):
+    """فرق سعر اللون: نسبة على تكلفة الخامة (قطاعات أو ألواح)."""
+    if not color or base_amount <= 0:
+        return
+    name, percent = color
+    percent = D(percent)
+    if percent <= 0:
+        return
+    calc.cost_lines.append(CostLine(
+        f"فرق لون — {name} ({q2(percent)}%)",
+        q2(D(base_amount) * percent / D("100")), "قيمة", D("1"),
+    ))
+
+
 @dataclass
 class Mat:
     """نسخة بسيطة من الخامة تدخل الحساب."""
@@ -77,12 +102,17 @@ class Spec:
     doors: int = 0
     drawers: int = 0
     shelves: int = 1
+    color: tuple | None = None  # (اسم اللون، نسبة فرق السعر)
+    module_mm: int = 0  # عرض شريحة الكلادنج (صفر = عرض اللوح)
+    frame_spacing_mm: int = 600  # مسافة القوائم الرأسية في الكلادنج
+    rivets_per_m2: int = 8
     frame: Mat | None = None
     glass: Mat | None = None
     panel: Mat | None = None
     worktop: Mat | None = None
     back: Mat | None = None
     labor_rate: D = D("150")
+    margin_percent: D = D("0")
     waste_percent: D = D("8")  # احتياطي لما مفيش خطة قص
     waste_by_material: dict = field(default_factory=dict)  # material_pk -> نسبة الهالك الحقيقية
     hardware: dict = field(default_factory=dict)  # role -> Hw
@@ -148,6 +178,7 @@ class Calc:
     hardware: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     area_m2: D = D("0")
+    weight_kg: D = D("0")  # وزن القطاعات (للألوميتال المسعّر بالكيلو)
 
     @property
     def unit_price(self):
@@ -202,9 +233,11 @@ def _calc_frame_and_glass(spec):
     area = D(w) * D(h) / D(1_000_000)
     calc.area_m2 = q2(area)
 
+    frame_cost = D("0")
     if spec.frame:
         calc.cost_lines.append(CostLine(f"قطاع — {spec.frame.name}", q2(frame_len_m), "م.ط", money(spec.frame.price)))
         _add_waste(calc, spec, spec.frame, frame_len_m, "هالك قطاع")
+        frame_cost = frame_len_m * D(spec.frame.price)
         calc.linear.append(LinearPart("قطاع رأسي (إطار)", h, 2, spec.frame.name))
         calc.linear.append(LinearPart("قطاع أفقي (إطار)", w, 2, spec.frame.name))
         if cols > 1:
@@ -258,7 +291,9 @@ def _calc_frame_and_glass(spec):
     for name, qty, price in spec.extra_hardware:
         calc.cost_lines.append(CostLine(name, q2(qty), "قطعة", money(price)))
 
+    _apply_color(calc, frame_cost, spec.color)
     calc.cost_lines.append(CostLine("مصنعية", q2(area), "م²", money(spec.labor_rate)))
+    _apply_margin(calc, spec.margin_percent)
     return calc
 
 
@@ -292,9 +327,11 @@ def _calc_kitchen(spec):
 
     calc.parts = parts + calc.parts
     panel_area = sum((p.area_m2 for p in calc.parts if p.material_pk == spec.panel.pk), D("0"))
+    panel_cost = D("0")
     if panel_area > 0:
         calc.cost_lines.append(CostLine(f"لوح — {spec.panel.name}", q2(panel_area), "م²", money(spec.panel.price)))
         _add_waste(calc, spec, spec.panel, panel_area, "هالك لوح")
+        panel_cost = panel_area * D(spec.panel.price)
 
     back_parts = [p for p in calc.parts if spec.back and p.material_pk == spec.back.pk]
     if back_parts and spec.back:
@@ -329,7 +366,91 @@ def _calc_kitchen(spec):
     for name, qty, price in spec.extra_hardware:
         calc.cost_lines.append(CostLine(name, q2(qty), "قطعة", money(price)))
 
+    _apply_color(calc, panel_cost, spec.color)
     calc.cost_lines.append(CostLine("مصنعية", q2(area), "م²", money(spec.labor_rate)))
+    _apply_margin(calc, spec.margin_percent)
+    return calc
+
+
+def _calc_cladding(spec):
+    """وجهة كلادنج: شرايح لوح ACP على قوائم ألوميتال، ببرشام وسيلكون وزاوية ترميم."""
+    import math
+
+    calc = Calc(kind=spec.kind)
+    w, h = spec.width_mm, spec.height_mm
+    area = D(w) * D(h) / D(1_000_000)
+    calc.area_m2 = q2(area)
+    if not spec.panel:
+        calc.warnings.append("مفيش لوح كلادنج متسجل للقطعة، فالحساب ناقص.")
+        return calc
+
+    sheet_w = spec.panel.sheet_width_mm or 1220
+    sheet_h = spec.panel.sheet_height_mm or 2440
+    module = spec.module_mm or sheet_w
+    cols = max(1, math.ceil(w / module))
+    rows = max(1, math.ceil(h / sheet_h))
+
+    # الألواح: عمود بعرض الشريحة، ومقسوم على ارتفاع اللوح
+    x = 0
+    for c in range(cols):
+        col_w = min(module, w - x)
+        if col_w <= 0:
+            break
+        for r in range(rows):
+            y = r * sheet_h
+            piece_h = min(sheet_h, h - y)
+            if piece_h <= 0:
+                break
+            calc.parts.append(Part(
+                f"لوح كلادنج {c + 1}-{r + 1}", int(col_w), int(piece_h), 1,
+                spec.panel.name, spec.panel.thickness_mm, spec.panel.pk,
+            ))
+        x += col_w
+
+    panel_area = sum((p.area_m2 for p in calc.parts), D("0"))
+    calc.cost_lines.append(CostLine(f"لوح كلادنج — {spec.panel.name}", q2(panel_area), "م²", money(spec.panel.price)))
+    _add_waste(calc, spec, spec.panel, panel_area, "هالك لوح")
+    colour_base = panel_area * D(spec.panel.price)
+
+    # القوائم: رأسية كل مسافة + أفقية فوق وتحت + عارضات بين صفوف الألواح
+    if spec.frame:
+        spacing = spec.frame_spacing_mm or 600
+        verticals = max(1, int(w // spacing) + 1)
+        frame_m = D(verticals * h + 2 * w + max(0, rows - 1) * w) / D(1000)
+        calc.cost_lines.append(CostLine(f"قوائم ألوميتال — {spec.frame.name}", q2(frame_m), "م.ط", money(spec.frame.price)))
+        _add_waste(calc, spec, spec.frame, frame_m, "هالك قوائم")
+        calc.linear.append(LinearPart("قائم رأسي", h, verticals, spec.frame.name))
+        calc.linear.append(LinearPart("عارضة أفقية", w, 2 + max(0, rows - 1), spec.frame.name))
+
+        # زاوية ترميم على المحيط: قطعتين بالعرض وقطعتين بالارتفاع
+        trim_m = D(2 * (w + h)) / D(1000)
+        calc.cost_lines.append(CostLine(f"زاوية ترميم — {spec.frame.name}", q2(trim_m), "م.ط", money(spec.frame.price)))
+        colour_base += (frame_m + trim_m) * D(spec.frame.price)
+        calc.linear.append(LinearPart("زاوية ترميم أفقية", w, 2, spec.frame.name))
+        calc.linear.append(LinearPart("زاوية ترميم رأسية", h, 2, spec.frame.name))
+
+    # الإكسسوارات: برشام تثبيت لكل م²، وسيلكون على خطوط الوصل
+    joints_m = D((cols - 1) * h + max(0, rows - 1) * w) / D(1000)
+    rivets = int(round(float(area) * max(1, spec.rivets_per_m2)))
+    hw_lines = []
+    for role, qty in (("rivet", rivets), ("silicone", joints_m)):
+        if qty <= 0:
+            continue
+        line = _hw_line(spec, role, qty)
+        if line is None:
+            calc.warnings.append(f"مفيش إكسسوار مسجل للدور «{role}» — السعر ناقص.")
+        else:
+            hw_lines.append(line)
+    calc.hardware = [line for line in hw_lines if line]
+    for line in calc.hardware:
+        calc.cost_lines.append(line)
+
+    for name, qty, price in spec.extra_hardware:
+        calc.cost_lines.append(CostLine(name, q2(qty), "قطعة", money(price)))
+
+    _apply_color(calc, colour_base, spec.color)
+    calc.cost_lines.append(CostLine("مصنعية تركيب", q2(area), "م²", money(spec.labor_rate)))
+    _apply_margin(calc, spec.margin_percent)
     return calc
 
 
@@ -337,39 +458,100 @@ def calculate(spec):
     """نقطة الدخول الوحيدة: حسب النوع."""
     if spec.kind == "kitchen_unit":
         return _calc_kitchen(spec)
+    if spec.kind == "cladding":
+        return _calc_cladding(spec)
     return _calc_frame_and_glass(spec)
 
 
 def calculate_item(item, plan=None):
-    """حساب القطعة من قاعدة البيانات: UPVC لو ليها نظام قطاعات، وإلا الطريقة العامة."""
+    """حساب القطعة من قاعدة البيانات.
+
+    كل عائلة ليها طريقها: كلادنج، ألوميتال (تخصيمة نظام)، UPVC (قص باللحام)،
+    وأي حاجة تانية على الطريقة العامة.
+    """
+    if item.kind == "cladding":
+        return calculate(spec_from_item(item, plan))
+    if item.kind in ("window", "door") and item.alu_system_id:
+        return alu_calc_from_item(item)
     if item.kind in ("window", "door") and item.system_id:
         return upvc_calc_from_item(item)
     return calculate(spec_from_item(item, plan))
 
 
+PRODUCT_TYPE_BY_OPENING = {
+    "fixed": "fixed",
+    "casement": "casement",
+    "tilt_turn": "tilt_turn",
+    "sliding": "sliding",
+    "door": "door",
+    "double": "door",
+}
+
+
+def product_type_for(item):
+    """نوع المنتج اللي التخصيمة بتتقرا بيه: من طريقة الفتح، والباب بيفضل باب."""
+    if item.kind == "door":
+        return "door"
+    return PRODUCT_TYPE_BY_OPENING.get(item.opening or "fixed", "fixed")
+
+
+def cut_rule_for(system, product_type, family):
+    """صف التخصيمة من الداتا بيز: نظام + نوع منتج. مفيش أرقام في الكود."""
+    from catalog.models import CutRule
+
+    if system is None:
+        return None
+    if family == CutRule.FAMILY_ALU:
+        return CutRule.objects.filter(alu_system=system, product_type=product_type, is_active=True).first()
+    return CutRule.objects.filter(upvc_system=system, product_type=product_type, is_active=True).first()
+
+
+def _missing_rule_calc(item, system, product_type):
+    from catalog.models import CutRule
+
+    calc = Calc(kind=item.kind)
+    label = dict(CutRule.PRODUCT_TYPE_CHOICES).get(product_type, product_type)
+    calc.warnings.append(
+        f"مفيش تخصيمة مسجلة لنوع «{label}» في النظام «{system.name}». "
+        "سجّلها من «الخامات والأسعار» قبل التسعير."
+    )
+    return calc
+
+
+def _item_color(item):
+    if item.color_id and item.color and item.color.surcharge_percent:
+        return (item.color.name, item.color.surcharge_percent)
+    return None
+
+
 def upvc_calc_from_item(item):
-    """يحوّل قطعة UPVC لخطة قص وحساب كامل (designs/upvc.py)."""
+    """يحوّل قطعة UPVC لخطة قص وحساب كامل من تخصيمة النظام (designs/upvc.py)."""
     from catalog.models import Hardware, ShopSettings
 
     from . import upvc
 
     system = item.system
+    product_type = product_type_for(item)
+    rule = cut_rule_for(system, product_type, "upvc")
+    if rule is None:
+        return _missing_rule_calc(item, system, product_type)
+
     rules = upvc.SystemRules(
         name=system.name,
         depth_mm=system.depth_mm,
         bar_length_mm=system.bar_length_mm,
-        weld_mm=int(system.weld_mm),
-        frame_sightline_mm=system.frame_sightline_mm,
-        mullion_mm=system.mullion_mm,
-        sash_overlap_mm=system.sash_overlap_mm,
-        glass_sash_deduction_mm=system.glass_sash_deduction_mm,
-        glass_fixed_deduction_mm=system.glass_fixed_deduction_mm,
-        bead_sash_deduction_mm=system.bead_sash_deduction_mm,
-        steel_setback_mm=system.steel_setback_mm,
+        weld_mm=int(rule.weld_mm),
+        frame_sightline_mm=rule.frame_sightline_mm,
+        mullion_mm=rule.mullion_mm,
+        sash_overlap_mm=rule.sash_overlap_mm,
+        glass_sash_deduction_mm=rule.glass_sash_deduction_mm,
+        glass_fixed_deduction_mm=rule.glass_fixed_deduction_mm,
+        bead_sash_deduction_mm=rule.bead_sash_deduction_mm,
+        steel_setback_mm=rule.steel_setback_mm,
         steel_required=system.steel_required,
-        sliding_sash_width_deduction_mm=system.sliding_sash_width_deduction_mm,
-        sliding_sash_height_deduction_mm=system.sliding_sash_height_deduction_mm,
-        interlock_overlap_mm=system.interlock_overlap_mm,
+        sliding_sash_width_deduction_mm=rule.sliding_sash_width_deduction_mm,
+        sliding_sash_height_deduction_mm=rule.sliding_sash_height_deduction_mm,
+        interlock_overlap_mm=rule.interlock_overlap_mm,
     )
     lay = upvc.layout(
         rules, item.width_mm, item.height_mm, item.opening or "fixed",
@@ -400,8 +582,66 @@ def upvc_calc_from_item(item):
     prices = upvc.Prices(
         profiles=profiles, steel=steel, glass=glass, gaskets=gaskets, hardware=hw,
         labor_rate=shop.labor_rate_m2, margin_percent=shop.margin_percent,
+        color=_item_color(item),
     )
     return upvc.price(lay, prices, kind=item.kind)
+
+
+def alu_calc_from_item(item):
+    """يحوّل قطعة ألوميتال لتخصيمة النظام وحساب كامل (designs/alu.py)."""
+    from catalog.models import Hardware, ShopSettings
+
+    from . import alu
+
+    system = item.alu_system
+    product_type = product_type_for(item)
+    rule = cut_rule_for(system, product_type, "alu")
+    if rule is None:
+        return _missing_rule_calc(item, system, product_type)
+
+    rules = alu.AluRules(
+        name=system.name,
+        depth_mm=system.depth_mm,
+        bar_length_mm=system.bar_length_mm,
+        frame_sightline_mm=rule.frame_sightline_mm,
+        track_mm=rule.track_mm,
+        mullion_mm=rule.mullion_mm,
+        sash_overlap_mm=rule.sash_overlap_mm,
+        glass_sash_deduction_mm=rule.glass_sash_deduction_mm,
+        glass_fixed_deduction_mm=rule.glass_fixed_deduction_mm,
+        bead_sash_deduction_mm=rule.bead_sash_deduction_mm,
+        sliding_sash_width_deduction_mm=rule.sliding_sash_width_deduction_mm,
+        sliding_sash_height_deduction_mm=rule.sliding_sash_height_deduction_mm,
+        interlock_overlap_mm=rule.interlock_overlap_mm,
+        corner_cleats_per_corner=rule.corner_cleats_per_corner,
+    )
+    lay = alu.layout(
+        rules, item.width_mm, item.height_mm, item.opening or "fixed",
+        cols=item.panes_cols, rows=item.panes_rows, fixed_panes=item.fixed_panes,
+        leaves=item.leaf_count or 2,
+    )
+
+    profiles = {}
+    for profile in system.profiles.filter(is_active=True):
+        profiles.setdefault(profile.kind, (profile.name, profile.effective_price_per_m,
+                                           profile.weight_kg_per_m))
+
+    glass = None
+    if item.glass_material_id:
+        glass = (item.glass_material.name, item.glass_material.price)
+
+    gaskets = {}
+    if system.glazing_gasket_id:
+        gaskets["glazing"] = (system.glazing_gasket.name, system.glazing_gasket.price)
+
+    hw = {h.role: Hw(h.name, h.price, h.unit, h.role) for h in Hardware.objects.filter(is_active=True)}
+    shop = ShopSettings.get()
+    prices = alu.Prices(
+        profiles=profiles, glass=glass, gaskets=gaskets, hardware=hw,
+        labor_rate=shop.labor_rate_m2, margin_percent=shop.margin_percent,
+        color=_item_color(item),
+    )
+    return alu.price(lay, prices, kind=item.kind)
 
 
 def spec_from_item(item, plan=None):
@@ -423,6 +663,13 @@ def spec_from_item(item, plan=None):
         h.role: Hw(h.name, h.price, h.unit, h.role)
         for h in Hardware.objects.filter(is_active=True)
     }
+
+    frame = mat(item.frame_material)
+    if frame is None and item.alu_system_id:
+        # قطعة ألوميتال من غير خامة «قطاع» مسجلة: الرسم محتاج عرض الحلق من التخصيمة
+        rule = cut_rule_for(item.alu_system, product_type_for(item), "alu")
+        sightline = rule.frame_sightline_mm if rule else 0
+        frame = Mat(item.alu_system.name, D("0"), "m", 0, sightline)
     return Spec(
         kind=item.kind,
         width_mm=item.width_mm,
@@ -437,12 +684,16 @@ def spec_from_item(item, plan=None):
         doors=item.doors,
         drawers=item.drawers,
         shelves=item.shelves,
-        frame=mat(item.frame_material),
+        color=_item_color(item),
+        module_mm=item.module_mm or 0,
+        frame_spacing_mm=item.frame_spacing_mm or 600,
+        frame=frame,
         glass=mat(item.glass_material),
         panel=mat(item.panel_material),
         worktop=mat(item.worktop_material),
         back=mat(item.back_material),
         labor_rate=shop.labor_rate_m2,
+        margin_percent=shop.margin_percent,
         waste_percent=shop.waste_percent,
         waste_by_material=plan.waste_by_material if plan is not None else {},
         hardware=hw,

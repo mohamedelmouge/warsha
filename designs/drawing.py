@@ -90,6 +90,50 @@ def frame_svg(spec, calc=None, title=None):
     return "".join(out)
 
 
+def cladding_svg(spec, title=None):
+    """وجهة كلادنج: شرايح اللوح والقوائم الرأسية بمقاساتها."""
+    w, h = spec.width_mm, spec.height_mm
+    fs = max(28, int(min(w, h) * 0.05))
+    pad = int(fs * 3.2)
+    sheet_w = spec.panel.sheet_width_mm if spec.panel else 1220
+    sheet_h = spec.panel.sheet_height_mm if spec.panel else 2440
+    module = spec.module_mm or sheet_w
+    spacing = spec.frame_spacing_mm or 600
+    import math
+    cols = max(1, math.ceil(w / module))
+    rows = max(1, math.ceil(h / sheet_h))
+    out = [
+        f'<svg viewBox="0 0 {w + pad * 2} {h + int(pad * 1.5)}" xmlns="http://www.w3.org/2000/svg" class="drawing" role="img">',
+        f'<rect x="0" y="0" width="{w}" height="{h}" fill="#eef1f4" stroke="#4a3f35" stroke-width="{max(3, fs / 8)}"/>',
+    ]
+    x = 0
+    for c in range(cols):
+        col_w = min(module, w - x)
+        if col_w <= 0:
+            break
+        y = 0
+        for r in range(rows):
+            piece_h = min(sheet_h, h - y)
+            if piece_h <= 0:
+                break
+            fill = "#dfe6ec" if (c + r) % 2 == 0 else "#cdd8e1"
+            out.append(f'<rect x="{x}" y="{y}" width="{col_w}" height="{piece_h}" fill="{fill}" stroke="#7d8a95" stroke-width="2"/>')
+            y += piece_h
+        x += col_w
+    # القوائم الرأسية
+    fx = 0
+    while fx <= w:
+        out.append(f'<line x1="{fx}" y1="0" x2="{fx}" y2="{h}" stroke="#8a7455" stroke-width="4" stroke-dasharray="12 8"/>')
+        fx += spacing
+    out.append(_dim_h(0, w, h + pad * 0.45, f"{w} مم", fs))
+    out.append(_dim_v(0, h, w + pad * 0.45, f"{h} مم", fs))
+    label = title or "وجهة كلادنج"
+    out.append(f'<text x="0" y="{h + pad * 1.2}" font-size="{int(fs * 1.1)}" font-weight="700" fill="#2b2520">{_esc(label)}</text>')
+    out.append(f'<text x="{w}" y="{h + pad * 1.2}" font-size="{int(fs * 0.85)}" fill="#6d5f4d" text-anchor="end">شريحة {module} مم · قوائم كل {spacing} مم</text>')
+    out.append("</svg>")
+    return "".join(out)
+
+
 def kitchen_svg(spec, title=None):
     """واجهة وحدة مطبخ: أبواب وأدراج بمقاساتها."""
     w, h = spec.width_mm, spec.height_mm
