@@ -211,6 +211,48 @@ class DemoLoginTests(TestCase):
         self.assertContains(response, "run_dev.sh")
         self.assertFalse(User.objects.filter(username="demo").exists())
 
+    def test_demo_page_is_reachable_over_http_in_production_settings(self):
+        from django.test import override_settings
+
+        # إعدادات إنتاج: تحويل HTTPS شغال، لكن /demo/ شرح بس فمسموح يفتح على HTTP
+        with override_settings(
+            DEBUG=False,
+            ALLOW_DEMO_LOGIN=False,
+            SECURE_SSL_REDIRECT=True,
+            SECURE_REDIRECT_EXEMPT=[r"^demo/?$"],
+        ):
+            demo = self.client.get("/demo/")
+            home = self.client.get("/")
+        self.assertEqual(demo.status_code, 200)
+        self.assertContains(demo, "الدخول التجريبي مقفول")
+        self.assertEqual(home.status_code, 301)
+        self.assertTrue(home["Location"].startswith("https://"))
+
+    def test_production_settings_let_the_demo_page_open_without_https(self):
+        """settings.py نفسه: مع الإعدادات الافتراضية /demo/ مبيتحولش لـ HTTPS."""
+        import subprocess
+        import sys
+
+        from django.conf import settings as dj_settings
+
+        code = (
+            "import os, django;"
+            "os.environ['DJANGO_SECRET_KEY'] = 'x' * 50;"
+            "os.environ['DJANGO_ALLOWED_HOSTS'] = '127.0.0.1';"
+            "os.environ['DJANGO_DEBUG'] = '0';"
+            "os.environ.pop('ALLOW_DEMO_LOGIN', None);"
+            "os.environ['DJANGO_SETTINGS_MODULE'] = 'joinery.settings';"
+            "django.setup();"
+            "from django.conf import settings as s;"
+            "print(s.ALLOW_DEMO_LOGIN, s.SECURE_SSL_REDIRECT, s.SECURE_REDIRECT_EXEMPT)"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True, text=True, cwd=str(dj_settings.BASE_DIR), timeout=60,
+        )
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(out.stdout.strip(), "False True ['^demo/?$']")
+
     def test_demo_login_works_only_in_explicit_dev(self):
         from django.contrib.auth.models import User
         from django.test import override_settings

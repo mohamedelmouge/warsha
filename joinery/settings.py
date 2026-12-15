@@ -39,6 +39,12 @@ ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS")
 # الدخول التجريبي (بيانات demo) مقفول إلا لو اتفتح صريح.
 ALLOW_DEMO_LOGIN = env_bool("ALLOW_DEMO_LOGIN", False)
 
+# ولما يكون مقفول، /demo/ بيبقى صفحة شرح بس (مفيش تسجيل دخول ولا بيانات)،
+# فبنسمح لها تفتح على HTTP عشان اللي بيشغّل runserver محليًا بإعدادات الإنتاج
+# يشوف السبب بدل ما يتحوّل لـ HTTPS ويفشل الاتصال.
+if not ALLOW_DEMO_LOGIN:
+    SECURE_REDIRECT_EXEMPT = [r"^demo/?$"]
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
