@@ -100,7 +100,8 @@ class Layout:
     warnings: list = field(default_factory=list)
 
     def metres(self, kind):
-        return sum((p.metres for p in self.pieces if p.kind == kind), D("0"))
+        """أمتار القطاع نفسه (من غير حديد التسليح، ليه حسابه لوحده)."""
+        return sum((p.metres for p in self.pieces if p.kind == kind and not p.steel), D("0"))
 
     def steel_metres(self):
         return sum((p.metres for p in self.pieces if p.steel), D("0"))

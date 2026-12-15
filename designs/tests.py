@@ -423,6 +423,16 @@ class UpvcLayoutTests(SimpleTestCase):
         self.assertIn(("تسليح ضلفة 2 أفقية", 434, 2), steel)  # 534 - 100
         self.assertIn(("تسليح قائم داخلي", 1300, 1), steel)
 
+    def test_profile_metres_exclude_steel(self):
+        from decimal import Decimal as D
+
+        from designs.upvc import FRAME, SystemRules, layout
+
+        lay = layout(SystemRules(), 1800, 1500, opening="sliding", leaves=2)
+        # الحلق: (1806 + 1506) × 2 = 6.624 م.ط — من غير حديد التسليح
+        self.assertEqual(lay.metres(FRAME), D("6.624"))
+        self.assertGreater(lay.steel_metres(), D("0"))
+
     def test_fixed_window_has_no_sash(self):
         from designs.upvc import SystemRules, layout
 
