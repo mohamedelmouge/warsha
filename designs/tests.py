@@ -186,24 +186,29 @@ class ViewTests(TestCase):
 class DemoLoginTests(TestCase):
     """/demo/ لازم يكون مقفول إلا لو اتفتح صريح في التطوير."""
 
-    def test_demo_login_off_by_default(self):
+    def test_demo_login_off_explains_itself_instead_of_redirecting(self):
         from django.contrib.auth.models import User
         from django.test import override_settings
 
         with override_settings(ALLOW_DEMO_LOGIN=False, DEBUG=True):
             response = self.client.get("/demo/")
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/login/", response["Location"])
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.has_header("Location"))
+        self.assertContains(response, "الدخول التجريبي مقفول")
+        self.assertContains(response, "run_dev.bat")
+        self.assertContains(response, "joinery.settings_dev")
         self.assertFalse(User.objects.filter(username="demo").exists())
 
-    def test_demo_login_off_in_production_even_if_flag_set(self):
+    def test_demo_login_off_in_production_says_settings_are_production(self):
         from django.contrib.auth.models import User
         from django.test import override_settings
 
         with override_settings(ALLOW_DEMO_LOGIN=True, DEBUG=False):
             response = self.client.get("/demo/")
-        self.assertEqual(response.status_code, 302)
-        self.assertIn("/login/", response["Location"])
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.has_header("Location"))
+        self.assertContains(response, "إعدادات الإنتاج")
+        self.assertContains(response, "run_dev.sh")
         self.assertFalse(User.objects.filter(username="demo").exists())
 
     def test_demo_login_works_only_in_explicit_dev(self):

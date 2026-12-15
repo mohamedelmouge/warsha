@@ -229,9 +229,16 @@ def demo_login(request):
 
     مقفول إلا لو ALLOW_DEMO_LOGIN متفتح صريح في الإعدادات (settings_dev بيفتحه)،
     ولازم DEBUG كمان. يعني أي نسخة منشورة مش بتنشئ ولا بتدخّل مستخدم تجريبي.
+
+    ولو مقفول، مفيش تحويل صامت: بنشرح للمستخدم إنه شغال بإعدادات الإنتاج وإزاي
+    يشغّل إعدادات التطوير.
     """
-    if not (getattr(settings, "ALLOW_DEMO_LOGIN", False) and settings.DEBUG):
-        return redirect("login")
+    flag_on = bool(getattr(settings, "ALLOW_DEMO_LOGIN", False))
+    if not (flag_on and settings.DEBUG):
+        return render(request, "registration/demo_off.html", {
+            "debug_on": settings.DEBUG,
+            "flag_on": flag_on,
+        }, status=200)
     user, created = User.objects.get_or_create(
         username="demo", defaults={"is_staff": True, "is_superuser": True}
     )

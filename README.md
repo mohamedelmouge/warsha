@@ -12,7 +12,16 @@
 
 ![الفاتورة](docs/screenshots/invoice.png)
 
-## التشغيل للتطوير (محلي)
+## التشغيل السريع
+
+**شغّل بـ `run_dev.bat` (ويندوز) أو `./run_dev.sh` (لينكس/ماك).** السكربتات دي بتفتح
+إعدادات التطوير (`joinery/settings_dev.py`) اللي فيها DEBUG والدخول التجريبي.
+
+الأمر العادي `python manage.py runserver` بيشغّل **إعدادات الإنتاج** (الافتراضية):
+DEBUG مقفول والدخول التجريبي مقفول، فـ `/demo/` هيفتح صفحة بتقولك الدخول التجريبي
+مقفول وإزاي تشغّله، مش هيدخّلك.
+
+أول مرة على الجهاز:
 
 ```bash
 python -m venv .venv
@@ -22,10 +31,10 @@ source .venv/bin/activate     # لينكس/ماك
 pip install -r requirements.txt
 ```
 
-بعد كده شغّل بإعدادات التطوير (هي اللي بتفتح DEBUG والدخول التجريبي):
+وبعدها (ويندوز `run_dev.bat` بدل `./run_dev.sh`):
 
 ```bash
-./run_dev.sh migrate          # ويندوز: run_dev.bat migrate
+./run_dev.sh migrate          # جداول قاعدة البيانات
 ./run_dev.sh seed_demo        # بيانات تجريبية: خامات، قوالب، عملاء، مشروعين، فاتورة
 ./run_dev.sh runserver
 ```
@@ -33,7 +42,7 @@ pip install -r requirements.txt
 افتح `http://127.0.0.1:8000/demo/` وهيدخلك على حساب تجريبي.
 لو مش عايز الدخول التجريبي، اعمل حساب من `run_dev.sh createsuperuser` وادخل من `/login/`.
 
-بديل بدون السكربتات:
+بديل بدون السكربتات (نفس إعدادات التطوير):
 
 ```bash
 set DJANGO_SETTINGS_MODULE=joinery.settings_dev     # لينكس/ماك: export ...

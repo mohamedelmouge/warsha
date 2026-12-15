@@ -97,3 +97,16 @@ input[type="checkbox"] { width: auto; }
   .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
 }
 .drawing-sheet { max-height: none; }
+
+/* أوامر ومتغيرات جوه النص */
+code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: #f1ece1;
+  border: 1px solid #e2d9c8;
+  border-radius: 4px;
+  padding: 1px 5px;
+  direction: ltr;
+  unicode-bidi: embed;
+  display: inline-block;
+}
