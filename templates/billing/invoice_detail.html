@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load formatting %}
 {% block title %}فاتورة {{ invoice.number }}{% endblock %}
 {% block content %}
 <div class="spread">
@@ -6,7 +7,7 @@
     <h1>فاتورة {{ invoice.number }}</h1>
     <p class="sub">
       <a href="{% url 'project_detail' invoice.project.pk %}">{{ invoice.project.title }}</a> ·
-      {{ invoice.project.customer.name }} · {{ invoice.issue_date|date:"Y-m-d" }}
+      {{ invoice.project.customer.name }} · {{ invoice.issue_date|date_ar }}
       {% if invoice.status == 'paid' %}<span class="tag tag-green">مدفوعة</span>{% endif %}
     </p>
   </div>

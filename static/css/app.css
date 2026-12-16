@@ -104,7 +104,7 @@ h3 { font-size: 16px; margin: 18px 0 8px; }
 .grid-3 { grid-template-columns: repeat(3, 1fr); }
 .grid-4 { grid-template-columns: repeat(4, 1fr); }
 .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
-.stat b { display: block; font-size: 24px; color: var(--accent-dark); }
+.stat b { display: block; font-size: 24px; color: var(--accent-dark); overflow-wrap: anywhere; }
 .stat span { color: var(--muted); font-size: 13px; }
 table.table { width: 100%; border-collapse: collapse; font-size: 14px; }
 table.table th, table.table td { padding: 9px 8px; border-bottom: 1px solid var(--line); text-align: right; vertical-align: middle; }
@@ -126,6 +126,11 @@ table.table tr:last-child td { border-bottom: none; }
 .tag { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 12px; background: #efe6d6; color: #6d5a41; }
 .tag-green { background: #dcece5; color: #235a4a; }
 .tag-red { background: #f3ded9; color: #8c3225; }
+.tag-amber { background: #fbf0d3; color: #7a5a11; }
+.tag-blue { background: #dde8f2; color: #234a6b; }
+.name-cell { max-width: 220px; overflow-wrap: anywhere; }
+.steps { margin: 8px 0 0; padding-inline-start: 20px; line-height: 2; }
+.steps li { font-size: 14px; }
 .drawing { width: 100%; height: auto; max-height: 520px; background: #fffdf9; border: 1px solid var(--line); border-radius: 10px; }
 .drawing .dim { stroke: #a3947e; stroke-width: 1.5; }
 .drawing .dimtext { fill: #6d5f4d; font-size: 26px; font-family: inherit; }
@@ -222,3 +227,8 @@ code {
 
 .cutrule-block { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
 .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); vertical-align: -2px; margin-left: 6px; }
+
+@media (max-width: 700px) {
+  /* بطاقات الأرقام تفضل اتنين في السطر على الموبايل بدل أربعة تحت بعض */
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+}

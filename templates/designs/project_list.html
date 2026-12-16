@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load formatting %}
 {% block title %}المشاريع{% endblock %}
 {% block content %}
 <div class="spread">
@@ -6,17 +7,17 @@
   <a class="btn btn-primary" href="{% url 'project_create' %}">مشروع جديد</a>
 </div>
 <div class="card">
-  <table class="table">
+  <table class="table table-cards">
     <thead><tr><th>المشروع</th><th>العميل</th><th>الحالة</th><th>قطع</th><th>الإجمالي</th><th></th></tr></thead>
     <tbody>
     {% for p in projects %}
       <tr>
-        <td><a href="{% url 'project_detail' p.pk %}">{{ p.title }}</a></td>
-        <td>{{ p.customer.name }}</td>
-        <td><span class="tag">{{ p.get_status_display }}</span></td>
-        <td>{{ p.items.count }}</td>
-        <td class="num">{{ p.subtotal|floatformat:2 }} {{ shop.currency }}</td>
-        <td><a class="btn" href="{% url 'project_cutlist' p.pk %}">قائمة القص</a></td>
+        <td data-label="المشروع"><a href="{% url 'project_detail' p.pk %}">{{ p.title }}</a></td>
+        <td class="name-cell" data-label="العميل" title="{{ p.customer.name }}">{{ p.customer.name }}</td>
+        <td data-label="الحالة">{% status_tag p.status p.get_status_display %}</td>
+        <td data-label="قطع">{{ p.items.count }}</td>
+        <td class="num" data-label="الإجمالي">{{ p.subtotal|thousands:2 }} {{ shop.currency }}</td>
+        <td data-label=""><a class="btn" href="{% url 'project_cutlist' p.pk %}">قائمة القص</a></td>
       </tr>
     {% empty %}
       <tr><td colspan="6" class="sub">مفيش مشاريع.</td></tr>

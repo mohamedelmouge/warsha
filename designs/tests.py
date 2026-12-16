@@ -1355,3 +1355,85 @@ class DeductionsComeFromTheDatabaseTests(TestCase):
         self.sliding_rule.refresh_from_db()
         self.assertEqual(self.sliding_rule.frame_sightline_mm, 45)
         self.assertEqual(self.sliding_rule.glass_sash_deduction_mm, 66)
+
+
+class FormattingTests(SimpleTestCase):
+    """قواعد عرض الأرقام والتواريخ اللي بتخلّي الشاشة تتقرا صح."""
+
+    def test_thousands_separators(self):
+        from designs.templatetags.formatting import thousands
+
+        self.assertEqual(thousands(Decimal("1284950.75"), 2), "1,284,950.75")
+        self.assertEqual(thousands(Decimal("10137.94"), 2), "10,137.94")
+        self.assertEqual(thousands(Decimal("0"), 0), "0")
+        self.assertEqual(thousands(Decimal("950"), 2), "950.00")
+
+    def test_big_money_is_shortened_for_the_tile(self):
+        from designs.templatetags.formatting import money_short
+
+        self.assertEqual(money_short(Decimal("1284950.75")), "1.28 مليون")
+        self.assertEqual(money_short(Decimal("128500")), "128.5 ألف")
+        self.assertEqual(money_short(Decimal("9500")), "9,500")
+        self.assertEqual(money_short(Decimal("2000000")), "2 مليون")
+
+    def test_dates_carry_the_month_name(self):
+        from datetime import date, datetime
+
+        from designs.templatetags.formatting import date_ar
+
+        self.assertEqual(date_ar(date(2026, 8, 12)), "12 أغسطس 2026")
+        self.assertEqual(date_ar(datetime(2026, 12, 1, 10, 30)), "1 ديسمبر 2026")
+        self.assertEqual(date_ar(None), "—")
+
+    def test_status_tag_colours_mean_something(self):
+        from designs.templatetags.formatting import status_tag
+
+        self.assertIn("tag-amber", status_tag("draft", "عرض سعر"))
+        self.assertIn("tag-green", status_tag("approved", "معتمد"))
+        self.assertIn("tag-blue", status_tag("invoiced", "اتعملت فاتورة"))
+        self.assertIn("tag-green", status_tag("paid", "مدفوعة", kind="invoice"))
+        self.assertIn("tag-amber", status_tag("sent", "مرسلة", kind="invoice"))
+        self.assertNotIn("tag-", status_tag("draft", "مسودة", kind="invoice"))
+
+
+class DashboardFirstRunTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("newshop", password="pass12345")
+        self.client.force_login(self.user)
+
+    def test_first_day_shows_the_first_step_instead_of_zeros(self):
+        html = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn("أول خطوة", html)
+        self.assertIn("ضيف عميل", html)
+        self.assertNotIn('class="stat"', html)  # مفيش بطاقات أصفار في أول يوم
+
+    def test_with_data_the_stats_come_back(self):
+        customer = Customer.objects.create(name="أ. عبدالرحمن بن عبدالعزيز السيد")
+        Project.objects.create(customer=customer, title="شقة")
+        html = self.client.get(reverse("dashboard")).content.decode()
+        self.assertIn('class="stat"', html)
+        self.assertNotIn("أول خطوة", html)
+        self.assertIn("أ. عبدالرحمن بن عبدالعزيز السيد", html)
+
+    def test_long_names_are_not_cut_and_keep_a_tooltip(self):
+        long_name = "م. عبدالرحمن بن عبدالعزيز بن محمد السيد الحسيني للاستشارات الهندسية"
+        customer = Customer.objects.create(name=long_name)
+        Project.objects.create(customer=customer, title="مشروع طويل الاسم جدًا")
+        html = self.client.get(reverse("project_list")).content.decode()
+        self.assertIn(f'title="{long_name}"', html)
+        self.assertIn(long_name, html)
+
+    def test_big_totals_are_readable_in_the_tile(self):
+        customer = Customer.objects.create(name="عميل")
+        project = Project.objects.create(customer=customer, title="مشروع")
+        from designs.models import Item
+        from catalog.models import Material
+
+        panel = Material.objects.create(name="لوح", kind=Material.KIND_PANEL, unit=Material.UNIT_M2,
+                                        price=Decimal("320"), thickness_mm=18)
+        for i in range(20):
+            Item.objects.create(project=project, kind=Item.KIND_KITCHEN, name=f"وحدة {i}",
+                                width_mm=600, height_mm=850, depth_mm=600, qty=6,
+                                unit_type="base", doors=2, drawers=0, shelves=1, panel_material=panel)
+        html = self.client.get(reverse("dashboard")).content.decode()
+        self.assertTrue("ألف" in html or "مليون" in html, html[html.find('class="stat"'):][:300])
